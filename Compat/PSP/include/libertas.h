@@ -69,7 +69,14 @@ void patch_Libertas_MAC(SceModule * mod);
 
 void patch_sceWlan_Driver(SceModule* mod);
 
-void patchSceNetWpa2(SceModule *mod);
+// WPA2 mode constants
+#define WPA2_MODE_OFF   0
+#define WPA2_MODE_CCMP  1  // AES/CCMP (default)
+#define WPA2_MODE_TKIP  2  // TKIP
+#define WPA2_MODE_MIXED 3  // TKIP+CCMP (mixed mode)
+
+// Returns 0 on success, -1 if module validation failed (anti-brick)
+int patchSceNetWpa2(SceModule *mod, int wpa2_mode);
 
 #endif
 

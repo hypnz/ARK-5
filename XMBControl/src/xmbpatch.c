@@ -189,6 +189,13 @@ char* overclockvalues_settings[] = {
     "Table 2"
 };
 
+char* wpa2_settings[] = {
+    "Disabled",
+    "WPA2-AES (CCMP)",
+    "WPA2-TKIP",
+    "WPA2-Mixed"
+};
+
 char* highmem_settings[] = {
     "Off",
     "Default",
@@ -284,7 +291,7 @@ XmbControlItem xmbitems[] =
     { CPU_CLOCK_VSH       +PLUGINS_CONTEXT+2, 0, "CPU Clock in XMB", "Set the CPU clock speed while in the XMB." },
     { OVERCLOCK_VALUES    +PLUGINS_CONTEXT+2, 0, "Overclock Values", "Configure which values to use for overclocking." },
     { OVERCLOCK_CLEANUP   +PLUGINS_CONTEXT+2, 0, "Overclock Cleanup", "Undo Overclock when the system does a soft reboot." },
-    { WPA2_SUPPORT        +PLUGINS_CONTEXT+2, 0, "WPA2 Support", "Redirect WPA support to WPA2 for wireless connections." },
+    { WPA2_SUPPORT        +PLUGINS_CONTEXT+2, 0, "WPA2 Support", "Configure WPA2 cipher mode for wireless connections." },
     { AUTOBOOT_LAUNCHER   +PLUGINS_CONTEXT+2, 0, "Autoboot Launcher", "Automatically boot the custom launcher on system start." },
     { USE_EXTRA_MEM       +PLUGINS_CONTEXT+2, 0, "Use Extra Memory", "Configure how extra RAM is used by the system." },
     { MEM_STICK_SPEEDUP   +PLUGINS_CONTEXT+2, 0, "Memory Stick Cache", "Enable caching for the memory stick to improve performance." },
@@ -327,7 +334,7 @@ struct {
     ITEM_OPT(clock_settings), // Clock VSH
     ITEM_OPT(overclockvalues_settings), // Overclock Values
     ITEM_OPT(boolean_settings), // Overclock Cleanup
-    ITEM_OPT(boolean_settings), // WPA2 ( Thanks again @Moment )
+    ITEM_OPT(wpa2_settings), // WPA2 ( Thanks again @Moment )
     ITEM_OPT(boolean_settings), // Autoboot Launcher
     ITEM_OPT(highmem_settings), // Extra RAM
     ITEM_OPT(mscache_options), // MS Speedup

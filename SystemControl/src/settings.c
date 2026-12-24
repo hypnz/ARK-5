@@ -83,8 +83,15 @@ static void settingsHandler(const char* path, u8 enabled){
     else if (strcasecmp(path, "overclock_cleanup") == 0){ // overclock cleanup
         se_config.overclock_cleanup = enabled;
     }
-    else if (strcasecmp(path, "wpa2") == 0){ // wpa2 support
-        se_config.wpa2 = enabled;
+    else if (strncasecmp(path, "wpa2", 4) == 0){ // wpa2 support (multi-mode)
+        char* c = strchr(path, ':');
+        if (c != NULL) {
+            if (strcasecmp(c+1, "ccmp") == 0) se_config.wpa2 = 1;
+            else if (strcasecmp(c+1, "tkip") == 0) se_config.wpa2 = 2;
+            else if (strcasecmp(c+1, "mixed") == 0) se_config.wpa2 = 3;
+        } else {
+            se_config.wpa2 = enabled; // backward compat: on=1 (CCMP)
+        }
     }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;

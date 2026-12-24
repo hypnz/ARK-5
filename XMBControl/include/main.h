@@ -57,7 +57,7 @@ typedef struct
     u8 clock_vsh;
     u8 overclock_table;
     u8 overclock_cleanup;
-    u8 wpa2;
+    u8 wpa2; // 0=off, 1=WPA2-AES/CCMP, 2=WPA2-TKIP, 3=WPA2-Mixed
     u8 launcher;
     u8 highmem;
     u8 mscache;

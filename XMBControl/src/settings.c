@@ -79,8 +79,15 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
         config.overclock_cleanup = opt;
         return 1;
     }
-    else if (strcasecmp(path, "wpa2") == 0){
-        config.wpa2 = opt;
+    else if (strncasecmp(path, "wpa2", 4) == 0){
+        char* c = strchr(path, ':');
+        if (c != NULL) {
+            if (strcasecmp(c+1, "ccmp") == 0) config.wpa2 = 1;
+            else if (strcasecmp(c+1, "tkip") == 0) config.wpa2 = 2;
+            else if (strcasecmp(c+1, "mixed") == 0) config.wpa2 = 3;
+        } else {
+            config.wpa2 = opt; // backward compat
+        }
         return 1;
     }
     else if (strcasecmp(path, "launcher") == 0){
@@ -263,7 +270,7 @@ void loadSettings(){
     FIX_BOOLEAN(config.noled);
     FIX_BOOLEAN(config.vitamute);
     FIX_BOOLEAN(config.qaflags);
-    FIX_BOOLEAN(config.wpa2);
+    if (config.wpa2 > 3) config.wpa2 = 1; // clamp to valid mode range 0-3
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 
@@ -335,7 +342,12 @@ void saveSettings(){
     }
     processSetting(fd, line, "overclock_cleanup", config.overclock_cleanup);
 
-    processSetting(fd, line, "wpa2", config.wpa2);
+    switch (config.wpa2){
+        case 0: processSetting(fd, line, "wpa2", 0); break;
+        case 1: processSetting(fd, line, "wpa2:ccmp", 1); break;
+        case 2: processSetting(fd, line, "wpa2:tkip", 1); break;
+        case 3: processSetting(fd, line, "wpa2:mixed", 1); break;
+    }
     processSetting(fd, line, "launcher", config.launcher);
     switch (config.highmem){
         case HIGHMEM_FORCE_OFF:    processSetting(fd, line, "highmem", 0); break;

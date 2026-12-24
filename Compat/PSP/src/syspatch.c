@@ -321,7 +321,7 @@ int ARKPSPOnModuleStart(SceModule * mod){
 
     if (strcmp(mod->modname, "sceNetApctl_Library") == 0) {
         if (se_config->wpa2){
-            patchSceNetWpa2(mod);
+            patchSceNetWpa2(mod, se_config->wpa2);
         }
         goto flush;
     }

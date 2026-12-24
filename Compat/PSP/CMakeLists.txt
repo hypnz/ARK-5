@@ -9,6 +9,7 @@ add_compat_prx(pspcompat psp
       src/syspatch.c
       src/usb_charge.c
       src/wpa2.c
+      src/ssl_tls12.c
       imports.S
       payload.h
    BTCNF_FILES

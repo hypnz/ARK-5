@@ -90,6 +90,16 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
         }
         return 1;
     }
+    else if (strncasecmp(path, "ssl", 3) == 0){
+        char* c = strchr(path, ':');
+        if (c != NULL) {
+            if (strcasecmp(c+1, "tls12") == 0) config.ssl = 1;
+            else if (strcasecmp(c+1, "tls13") == 0) config.ssl = 2;
+        } else {
+            config.ssl = opt; // backward compat: on=1 (TLS 1.2)
+        }
+        return 1;
+    }
     else if (strcasecmp(path, "launcher") == 0){
         config.launcher = opt;
         return 1;
@@ -271,6 +281,7 @@ void loadSettings(){
     FIX_BOOLEAN(config.vitamute);
     FIX_BOOLEAN(config.qaflags);
     if (config.wpa2 > 3) config.wpa2 = 1; // clamp to valid mode range 0-3
+    if (config.ssl > 2) config.ssl = 1;  // clamp to valid mode range 0-2
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 
@@ -347,6 +358,11 @@ void saveSettings(){
         case 1: processSetting(fd, line, "wpa2:ccmp", 1); break;
         case 2: processSetting(fd, line, "wpa2:tkip", 1); break;
         case 3: processSetting(fd, line, "wpa2:mixed", 1); break;
+    }
+    switch (config.ssl){
+        case 0: processSetting(fd, line, "ssl", 0); break;
+        case 1: processSetting(fd, line, "ssl:tls12", 1); break;
+        case 2: processSetting(fd, line, "ssl:tls13", 1); break;
     }
     processSetting(fd, line, "launcher", config.launcher);
     switch (config.highmem){

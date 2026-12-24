@@ -93,6 +93,15 @@ static void settingsHandler(const char* path, u8 enabled){
             se_config.wpa2 = enabled; // backward compat: on=1 (CCMP)
         }
     }
+    else if (strncasecmp(path, "ssl", 3) == 0){ // SSL/TLS upgrade (0=off, 1=TLS1.2, 2=TLS1.3)
+        char* c = strchr(path, ':');
+        if (c != NULL) {
+            if (strcasecmp(c+1, "tls12") == 0) se_config.ssl = 1;
+            else if (strcasecmp(c+1, "tls13") == 0) se_config.ssl = 2;
+        } else {
+            se_config.ssl = enabled; // backward compat: on=1 (TLS 1.2)
+        }
+    }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;
     }

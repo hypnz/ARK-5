@@ -50,6 +50,7 @@ SEConfigARK se_config = {
     .iso_cache_num = 8,
     .iso_cache_partition = PSP_MEMORY_PARTITION_KERNEL,
     .wpa2 = 1,
+    .ssl = 0,  // SSL/TLS upgrade off by default (safe: original TLS 1.0 stack active)
     .vitamute = 1,
 };
 

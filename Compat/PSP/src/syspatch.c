@@ -17,6 +17,7 @@
 #include "region_free.h"
 #include "libertas.h"
 #include "overclock.h"
+#include "ssl_tls12.h"
 
 
 extern u32 psp_model;
@@ -322,6 +323,28 @@ int ARKPSPOnModuleStart(SceModule * mod){
     if (strcmp(mod->modname, "sceNetApctl_Library") == 0) {
         if (se_config->wpa2){
             patchSceNetWpa2(mod, se_config->wpa2);
+        }
+        goto flush;
+    }
+
+    /*
+     * SSL/TLS 1.2 hook: when sceHTTP_Library loads, install wolfSSL hooks.
+     *
+     * We hook the HTTP module (not the SSL module directly) because
+     * the HTTP module imports sceSsl functions — those import stubs
+     * are what we redirect to our wolfSSL-based replacements.
+     *
+     * The SSL module itself may or may not have loaded by this point.
+     * Our hook framework handles both cases gracefully.
+     *
+     * Anti-brick: patchSceNetSsl validates everything before patching.
+     * On ANY failure, the original TLS 1.0 stack remains active.
+     */
+    if (strcmp(mod->modname, "sceHTTP_Library") == 0) {
+        if (se_config->ssl) {
+            /* Try to find the SSL module (may not be loaded yet) */
+            SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
+            patchSceNetSsl(ssl_mod, mod, se_config->ssl);
         }
         goto flush;
     }

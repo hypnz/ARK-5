@@ -299,7 +299,7 @@ XmbControlItem xmbitems[] =
     { OVERCLOCK_VALUES    +PLUGINS_CONTEXT+2, 0, "Overclock Values", "Configure which values to use for overclocking." },
     { OVERCLOCK_CLEANUP   +PLUGINS_CONTEXT+2, 0, "Overclock Cleanup", "Undo Overclock when the system does a soft reboot." },
     { WPA2_SUPPORT        +PLUGINS_CONTEXT+2, 0, "WPA2 Support", "Configure WPA2 cipher mode for wireless connections." },
-    { SSL_SUPPORT         +PLUGINS_CONTEXT+2, 0, "SSL/TLS Mode", "Upgrade HTTPS to TLS 1.2/1.3 via wolfSSL (default: off)." },
+    { SSL_SUPPORT         +PLUGINS_CONTEXT+2, 0, "SSL/TLS Mode", "Upgrade HTTPS to TLS 1.2/1.3 via binary patching (default: off)." },
     { AUTOBOOT_LAUNCHER   +PLUGINS_CONTEXT+2, 0, "Autoboot Launcher", "Automatically boot the custom launcher on system start." },
     { USE_EXTRA_MEM       +PLUGINS_CONTEXT+2, 0, "Use Extra Memory", "Configure how extra RAM is used by the system." },
     { MEM_STICK_SPEEDUP   +PLUGINS_CONTEXT+2, 0, "Memory Stick Cache", "Enable caching for the memory stick to improve performance." },

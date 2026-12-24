@@ -281,7 +281,7 @@ void loadSettings(){
     FIX_BOOLEAN(config.vitamute);
     FIX_BOOLEAN(config.qaflags);
     if (config.wpa2 > 3) config.wpa2 = 1; // clamp to valid mode range 0-3
-    if (config.ssl > 2) config.ssl = 1;  // clamp to valid mode range 0-2
+    if (config.ssl > 2) config.ssl = 0;  // clamp invalid to OFF (safe default)
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 

@@ -336,8 +336,8 @@ static int patch_tls_version_bytes(SceModule *ssl_mod, int target_minor)
         if ((instr & 0xFFE0FFFF) == 0x24000001) {
             u8 reg = (instr >> 16) & 0x1F;
 
-            /* Only patch registers commonly used for version bytes */
-            if (reg >= 2 && reg <= 7) {
+            /* Only patch $a0-$a3/$t0-$t1; skip $v0 (handled above) */
+            if (reg >= 4 && reg <= 7) {
                 /* Check for matching major version load in same register */
                 int j;
                 int found_major = 0;
@@ -370,31 +370,68 @@ static int patch_tls_version_bytes(SceModule *ssl_mod, int target_minor)
 /*  Cipher suite patching                                             */
 /*                                                                    */
 /*  The firmware's ClientHello contains a hardcoded cipher suite      */
-/*  list with only TLS 1.0 suites (RC4-MD5, RC4-SHA, 3DES-SHA).     */
-/*  We replace obsolete entries with TLS 1.2 suites.                  */
-/*                                                                    */
-/*  Cipher suites are stored as 2-byte big-endian IDs in the         */
-/*  SSL module's data segment.                                        */
+/*  list as a contiguous data table.  To avoid false positives from   */
+/*  matching short 2-byte patterns against MIPS instructions, we      */
+/*  search for CONTIGUOUS multi-suite patterns that uniquely          */
+/*  identify the firmware's cipher suite table.                       */
 /* ------------------------------------------------------------------ */
 
-/* Obsolete TLS 1.0 cipher suites to replace */
-static const u8 cs_rc4_md5[]  = { 0x00, 0x04 }; /* RSA_WITH_RC4_128_MD5  */
-static const u8 cs_rc4_sha[]  = { 0x00, 0x05 }; /* RSA_WITH_RC4_128_SHA  */
-static const u8 cs_3des_sha[] = { 0x00, 0x0A }; /* RSA_WITH_3DES_EDE_CBC_SHA */
+/*
+ * Firmware cipher suite table patterns.
+ *
+ * The PSP SSL module's ClientHello uses these cipher suites in order:
+ *   0x0004 (RSA_WITH_RC4_128_MD5)
+ *   0x0005 (RSA_WITH_RC4_128_SHA)
+ *   0x000A (RSA_WITH_3DES_EDE_CBC_SHA)
+ *
+ * We search for contiguous sequences of these IDs.  A 4+ byte
+ * pattern is far less likely to appear randomly in MIPS code than
+ * an individual 2-byte cipher suite ID.
+ *
+ * Multiple patterns handle different table orderings across FW versions.
+ */
 
-/* Modern TLS 1.2 replacements */
-static const u8 cs_aes128_cbc_sha[]    = { CS_RSA_AES128_CBC_SHA_HI,
-                                           CS_RSA_AES128_CBC_SHA_LO };
-static const u8 cs_aes256_cbc_sha[]    = { CS_RSA_AES256_CBC_SHA_HI,
-                                           CS_RSA_AES256_CBC_SHA_LO };
-static const u8 cs_aes128_cbc_sha256[] = { CS_RSA_AES128_CBC_SHA256_HI,
-                                           CS_RSA_AES128_CBC_SHA256_LO };
+/* Pattern 1: RC4-MD5 immediately followed by RC4-SHA (most common order) */
+static const u8 cs_pair_rc4[] = {
+    0x00, 0x04,   /* RSA_WITH_RC4_128_MD5  */
+    0x00, 0x05    /* RSA_WITH_RC4_128_SHA  */
+};
+/* Replacement: AES-128-CBC-SHA + AES-256-CBC-SHA */
+static const u8 cs_pair_aes[] = {
+    CS_RSA_AES128_CBC_SHA_HI, CS_RSA_AES128_CBC_SHA_LO,
+    CS_RSA_AES256_CBC_SHA_HI, CS_RSA_AES256_CBC_SHA_LO
+};
+
+/* Pattern 2: RC4-SHA immediately followed by 3DES-SHA */
+static const u8 cs_pair_rc4_3des[] = {
+    0x00, 0x05,   /* RSA_WITH_RC4_128_SHA       */
+    0x00, 0x0A    /* RSA_WITH_3DES_EDE_CBC_SHA  */
+};
+/* Replacement: AES-256-CBC-SHA + AES-128-CBC-SHA256 */
+static const u8 cs_pair_aes_sha256[] = {
+    CS_RSA_AES256_CBC_SHA_HI,    CS_RSA_AES256_CBC_SHA_LO,
+    CS_RSA_AES128_CBC_SHA256_HI, CS_RSA_AES128_CBC_SHA256_LO
+};
+
+/* Pattern 3: Full 3-suite sequence (ideal — single match replaces all) */
+static const u8 cs_triple_old[] = {
+    0x00, 0x04,   /* RSA_WITH_RC4_128_MD5       */
+    0x00, 0x05,   /* RSA_WITH_RC4_128_SHA       */
+    0x00, 0x0A    /* RSA_WITH_3DES_EDE_CBC_SHA  */
+};
+static const u8 cs_triple_new[] = {
+    CS_RSA_AES128_CBC_SHA_HI,    CS_RSA_AES128_CBC_SHA_LO,
+    CS_RSA_AES256_CBC_SHA_HI,    CS_RSA_AES256_CBC_SHA_LO,
+    CS_RSA_AES128_CBC_SHA256_HI, CS_RSA_AES128_CBC_SHA256_LO
+};
 
 /*
  * patch_cipher_suites - Replace obsolete cipher suites
  *
- * Scans the SSL module's text+data segments for the firmware's
- * hardcoded cipher suite IDs and replaces them with modern ones.
+ * Uses contiguous multi-byte pattern matching to find the firmware's
+ * cipher suite table.  Tries the full 6-byte triple first, then
+ * falls back to 4-byte pairs.  This eliminates false positives from
+ * matching short patterns against MIPS instructions.
  *
  * Returns number of replacements made.
  */
@@ -403,63 +440,59 @@ static int patch_cipher_suites(SceModule *ssl_mod)
     u32 text_addr;
     u32 total_size;
     int patches = 0;
-    u32 found[16];
+    u32 found[8];
     int count;
+    int k;
 
     if (ssl_mod == NULL)
         return -1;
 
     text_addr = ssl_mod->text_addr;
-    /* Scan both text and data segments — cipher suite lists can be in either */
     total_size = ssl_mod->text_size;
 
     /*
-     * Replace RC4-MD5 (0x0004) with AES-128-CBC-SHA (0x002F)
-     *
-     * AES-128-CBC-SHA is mandatory in TLS 1.2 and universally supported.
+     * Strategy 1: Try to find the full 3-suite sequence (6 bytes).
+     * This is the most specific match — extremely unlikely to be
+     * a false positive.
      */
     count = find_all_patterns(text_addr, total_size,
-                              cs_rc4_md5, 2, found, 16);
+                              cs_triple_old, 6, found, 8);
     if (count > 0) {
-        int k;
         for (k = 0; k < count; k++) {
-            /* Anti-brick: verify alignment (cipher suites are 2-byte aligned) */
+            /* Anti-brick: verify 2-byte alignment */
             if ((found[k] & 1) == 0) {
-                _sb(cs_aes128_cbc_sha[0], found[k]);
-                _sb(cs_aes128_cbc_sha[1], found[k] + 1);
-                patches++;
+                memcpy((void *)found[k], cs_triple_new, 6);
+                patches += 3;  /* all three suites replaced */
+            }
+        }
+        return patches;  /* Full match found — done */
+    }
+
+    /*
+     * Strategy 2: Try 4-byte pair patterns.
+     * Covers firmware versions with different suite ordering.
+     */
+
+    /* RC4-MD5 + RC4-SHA pair */
+    count = find_all_patterns(text_addr, total_size,
+                              cs_pair_rc4, 4, found, 8);
+    if (count > 0) {
+        for (k = 0; k < count; k++) {
+            if ((found[k] & 1) == 0) {
+                memcpy((void *)found[k], cs_pair_aes, 4);
+                patches += 2;
             }
         }
     }
 
-    /*
-     * Replace RC4-SHA (0x0005) with AES-256-CBC-SHA (0x0035)
-     */
+    /* RC4-SHA + 3DES-SHA pair */
     count = find_all_patterns(text_addr, total_size,
-                              cs_rc4_sha, 2, found, 16);
+                              cs_pair_rc4_3des, 4, found, 8);
     if (count > 0) {
-        int k;
         for (k = 0; k < count; k++) {
             if ((found[k] & 1) == 0) {
-                _sb(cs_aes256_cbc_sha[0], found[k]);
-                _sb(cs_aes256_cbc_sha[1], found[k] + 1);
-                patches++;
-            }
-        }
-    }
-
-    /*
-     * Replace 3DES-SHA (0x000A) with AES-128-CBC-SHA256 (0x003C)
-     */
-    count = find_all_patterns(text_addr, total_size,
-                              cs_3des_sha, 2, found, 16);
-    if (count > 0) {
-        int k;
-        for (k = 0; k < count; k++) {
-            if ((found[k] & 1) == 0) {
-                _sb(cs_aes128_cbc_sha256[0], found[k]);
-                _sb(cs_aes128_cbc_sha256[1], found[k] + 1);
-                patches++;
+                memcpy((void *)found[k], cs_pair_aes_sha256, 4);
+                patches += 2;
             }
         }
     }

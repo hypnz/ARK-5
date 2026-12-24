@@ -328,14 +328,13 @@ int ARKPSPOnModuleStart(SceModule * mod){
     }
 
     /*
-     * SSL/TLS 1.2 hook: when sceHTTP_Library loads, install wolfSSL hooks.
+     * SSL/TLS 1.2 upgrade: when sceHTTP_Library loads, patch sceSSL_Library.
      *
-     * We hook the HTTP module (not the SSL module directly) because
-     * the HTTP module imports sceSsl functions — those import stubs
-     * are what we redirect to our wolfSSL-based replacements.
+     * We trigger on HTTP module load because it depends on the SSL module,
+     * guaranteeing sceSSL_Library is already loaded when we look it up.
      *
-     * The SSL module itself may or may not have loaded by this point.
-     * Our hook framework handles both cases gracefully.
+     * Binary patches upgrade TLS version bytes and cipher suites
+     * directly in the SSL module's loaded image.
      *
      * Anti-brick: patchSceNetSsl validates everything before patching.
      * On ANY failure, the original TLS 1.0 stack remains active.

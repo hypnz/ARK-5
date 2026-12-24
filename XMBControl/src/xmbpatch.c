@@ -84,6 +84,7 @@ enum{
     OVERCLOCK_CLEANUP,
     WPA2_SUPPORT,
     SSL_SUPPORT,
+    CERT_UPDATE,
     AUTOBOOT_LAUNCHER,
     USE_EXTRA_MEM,
     MEM_STICK_SPEEDUP,
@@ -203,6 +204,11 @@ char* ssl_settings[] = {
     "TLS 1.3"
 };
 
+char* cert_settings[] = {
+    "Off (Expired)",
+    "Updated CAs"
+};
+
 char* highmem_settings[] = {
     "Off",
     "Default",
@@ -300,6 +306,7 @@ XmbControlItem xmbitems[] =
     { OVERCLOCK_CLEANUP   +PLUGINS_CONTEXT+2, 0, "Overclock Cleanup", "Undo Overclock when the system does a soft reboot." },
     { WPA2_SUPPORT        +PLUGINS_CONTEXT+2, 0, "WPA2 Support", "Configure WPA2 cipher mode for wireless connections." },
     { SSL_SUPPORT         +PLUGINS_CONTEXT+2, 0, "SSL/TLS Mode", "Upgrade HTTPS to TLS 1.2/1.3 via binary patching (default: off)." },
+    { CERT_UPDATE         +PLUGINS_CONTEXT+2, 0, "Root CA Certs", "Use updated root CA certificates for HTTPS (place certs in ARK/certs/)." },
     { AUTOBOOT_LAUNCHER   +PLUGINS_CONTEXT+2, 0, "Autoboot Launcher", "Automatically boot the custom launcher on system start." },
     { USE_EXTRA_MEM       +PLUGINS_CONTEXT+2, 0, "Use Extra Memory", "Configure how extra RAM is used by the system." },
     { MEM_STICK_SPEEDUP   +PLUGINS_CONTEXT+2, 0, "Memory Stick Cache", "Enable caching for the memory stick to improve performance." },
@@ -344,6 +351,7 @@ struct {
     ITEM_OPT(boolean_settings), // Overclock Cleanup
     ITEM_OPT(wpa2_settings), // WPA2 ( Thanks again @Moment )
     ITEM_OPT(ssl_settings), // SSL/TLS Mode
+    ITEM_OPT(cert_settings), // Root CA Certificates
     ITEM_OPT(boolean_settings), // Autoboot Launcher
     ITEM_OPT(highmem_settings), // Extra RAM
     ITEM_OPT(mscache_options), // MS Speedup
@@ -1126,6 +1134,7 @@ int skipSetting(int i){
         i == DISABLE_UMD ||
         i == WPA2_SUPPORT ||
         i == SSL_SUPPORT ||
+        i == CERT_UPDATE ||
         i == UMD_REGION ||
         i == GO_PAUSE_DELETE ||
         i == VITA_MUTE ||
@@ -1146,7 +1155,8 @@ int skipSetting(int i){
         i == NO_HIB_DELETE ||
         i == HIDE_MAC ||
         i == WPA2_SUPPORT ||
-        i == SSL_SUPPORT
+        i == SSL_SUPPORT ||
+        i == CERT_UPDATE
     );
     else if (psp_model != PSP_GO) return (
         i == DISABLE_GO_PAUSE ||
@@ -1421,6 +1431,7 @@ int vshGetRegistryValuePatched(u32 *option, char *name, void *arg2, int size, in
                 config.overclock_cleanup,
                 config.wpa2,
                 config.ssl,
+                config.certs,
                 config.launcher,        
                 config.highmem,        	
                 config.mscache,        	
@@ -1510,6 +1521,7 @@ int vshSetRegistryValuePatched(u32 *option, char *name, int size, int *value)
                 &config.overclock_cleanup,
                 &config.wpa2,
                 &config.ssl,
+                &config.certs,
                 &config.launcher,
                 &config.highmem,
                 &config.mscache,

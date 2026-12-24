@@ -51,6 +51,7 @@ SEConfigARK se_config = {
     .iso_cache_partition = PSP_MEMORY_PARTITION_KERNEL,
     .wpa2 = 1,
     .ssl = 0,  // SSL/TLS upgrade off by default (safe: original TLS 1.0 stack active)
+    .certs = 1, // Root CA cert update on by default (redirects expired flash0 certs)
     .vitamute = 1,
 };
 

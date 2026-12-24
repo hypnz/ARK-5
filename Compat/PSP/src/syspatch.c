@@ -18,6 +18,7 @@
 #include "libertas.h"
 #include "overclock.h"
 #include "ssl_tls12.h"
+#include "cert_update.h"
 
 
 extern u32 psp_model;
@@ -340,10 +341,15 @@ int ARKPSPOnModuleStart(SceModule * mod){
      * On ANY failure, the original TLS 1.0 stack remains active.
      */
     if (strcmp(mod->modname, "sceHTTP_Library") == 0) {
+        SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
         if (se_config->ssl) {
-            /* Try to find the SSL module (may not be loaded yet) */
-            SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
+            /* TLS binary patching: upgrade version bytes and cipher suites */
             patchSceNetSsl(ssl_mod, mod, se_config->ssl);
+        }
+        if (se_config->certs) {
+            /* Root CA certificate update: redirect flash0 cert reads
+             * to updated certs on memory stick */
+            patchCertUpdate(ssl_mod, mod, se_config->certs);
         }
         goto flush;
     }

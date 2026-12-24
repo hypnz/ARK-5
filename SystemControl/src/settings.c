@@ -102,6 +102,9 @@ static void settingsHandler(const char* path, u8 enabled){
             se_config.ssl = enabled; // backward compat: on=1 (TLS 1.2)
         }
     }
+    else if (strcasecmp(path, "certs") == 0){ // root CA certificate update
+        se_config.certs = enabled;
+    }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;
     }

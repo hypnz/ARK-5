@@ -319,7 +319,8 @@ void ARKVitaPopsOnSystemBootedHandler()
 
     // fix launcher exit
     u32 exitFunc = sctrlHENFindFunction("SystemControl", "ArkCtrl", 0x8476E2F1);
-    HIJACK_FUNCTION(exitFunc, popsLauncher, arkLauncher);
+    if (exitFunc != 0)
+        HIJACK_FUNCTION(exitFunc, popsLauncher, arkLauncher);
 
     // notify ps1cfw_enabler that boot is complete
     sceIoOpen("ms0:/__popsbooted__", 0, 0);

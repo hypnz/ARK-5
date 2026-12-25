@@ -976,7 +976,8 @@ static void patchPops(SceModule *mod)
     
     // Prevent Permission Problems
     sceMeAudio_67CD7972 = (void*)sctrlHENFindFunction("scePops_Manager", "sceMeAudio", 0x2AB4FE43);
-    sctrlHookImportByNID(mod, "sceMeAudio", 0x2AB4FE43, _sceMeAudio_67CD7972);
+    if (sceMeAudio_67CD7972 != NULL)
+        sctrlHookImportByNID(mod, "sceMeAudio", 0x2AB4FE43, _sceMeAudio_67CD7972);
 
     sctrlFlushCache();
 }

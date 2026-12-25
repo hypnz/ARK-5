@@ -111,8 +111,10 @@ void patch_GameBoot(SceModule* mod){
             patches--;
         }
     }
-    _sw(JAL(p1), p2);
-    _sw(0x24040002, p2 + 4);
+    if (p1 && p2) {
+        _sw(JAL(p1), p2);
+        _sw(0x24040002, p2 + 4);
+    }
 }
 
 void disable_PauseGame(SceModule* mod)

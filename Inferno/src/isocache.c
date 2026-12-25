@@ -197,7 +197,7 @@ static void reorder_iso_cache(int idx)
     struct ISOCache tmp;
     int i;
 
-    if (idx < 0 && idx >= g_caches_num) {
+    if (idx < 0 || idx >= g_caches_num) {
         return;
     }
 
@@ -452,6 +452,8 @@ int infernoCacheInit(int cache_size, int cache_num, int partition)
     cache_mem = memid;
 
     if(memid < 0) {
+        sceKernelFreePartitionMemory(cache_ctrl);
+        cache_ctrl = -1;
         return -4;
     }
 

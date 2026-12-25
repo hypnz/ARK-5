@@ -336,6 +336,7 @@ static int IoRead(PspIoDrvFileArg *arg, char *data, int len)
     retv = _isoReadUmdFileInner(offset * ISO_SECTOR_SIZE, data, read_len * ISO_SECTOR_SIZE);
 
     if(retv <= 0) {
+        sceKernelSignalSema(g_umd9660_sema_id, 1);
         ret = retv;
         goto exit;
     }
@@ -604,7 +605,9 @@ static int IoDevctl(PspIoDrvFileArg *arg, const char *devname, unsigned int cmd,
 
         lba = ((u32*)(indata))[1];
         sector = ((u32*)(indata))[3];
+        sceKernelWaitSema(g_umd9660_sema_id, 1, 0);
         infernoCacheAdd(lba * ISO_SECTOR_SIZE, sector * ISO_SECTOR_SIZE);
+        sceKernelSignalSema(g_umd9660_sema_id, 1);
         ret = 0;
 
         goto exit;
@@ -625,7 +628,9 @@ static int IoDevctl(PspIoDrvFileArg *arg, const char *devname, unsigned int cmd,
 
         lba = ((u32*)(indata))[1];
         sector = ((u32*)(indata))[3];
+        sceKernelWaitSema(g_umd9660_sema_id, 1, 0);
         infernoCacheAdd(lba * ISO_SECTOR_SIZE, sector * ISO_SECTOR_SIZE);
+        sceKernelSignalSema(g_umd9660_sema_id, 1);
 
         _sw(1, (u32)outdata);
 

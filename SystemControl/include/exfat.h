@@ -237,7 +237,7 @@ typedef struct {
 
     /* Directory enumeration state */
     u32 dir_cluster;            /* current cluster being enumerated */
-    u32 dir_offset;             /* byte offset within current cluster */
+    u64 dir_offset;             /* byte offset within directory chain */
 
     /* Timestamps */
     u32 create_ts;

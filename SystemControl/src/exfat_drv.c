@@ -127,6 +127,9 @@ static int exfat_IoOpen(PspIoDrvFileArg *arg, char *file, int flags, SceMode mod
     /* Store handle in per-fd arg */
     arg->arg = handle;
 
+    /* Sync PSP's file_pos with handle position (important for O_APPEND) */
+    arg->file_pos = (s64)handle->position;
+
     sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return 0;
 }
@@ -300,9 +303,16 @@ static int exfat_IoDclose(PspIoDrvFileArg *arg)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
+    /* Mutex around close+free to prevent handle reuse race */
+    if (g_handle_mutex >= 0)
+        sceKernelWaitSema(g_handle_mutex, 1, NULL);
+
     exfatClose(&g_exfat_volume, handle);
     free_handle(handle);
     arg->arg = NULL;
+
+    if (g_handle_mutex >= 0)
+        sceKernelSignalSema(g_handle_mutex, 1);
 
     return 0;
 }
@@ -393,6 +403,11 @@ static int exfat_IoMount(PspIoDrvFileArg *arg)
     const char *blk_drv = get_block_drv_name();
 
     if (exfatDetectVolume(blk_drv)) {
+        /* If already mounted, unmount first to avoid resource leak */
+        if (g_exfat_active) {
+            exfatUnmount(&g_exfat_volume);
+            g_exfat_active = 0;
+        }
         /* exFAT volume detected — mount it ourselves */
         ret = exfatMount(&g_exfat_volume, blk_drv);
         if (ret == 0) {
@@ -412,6 +427,12 @@ static int exfat_IoMount(PspIoDrvFileArg *arg)
 static int exfat_IoUmount(PspIoDrvFileArg *arg)
 {
     if (g_exfat_active) {
+        /* Invalidate all open file handles to prevent use-after-free */
+        int i;
+        for (i = 0; i < EXFAT_MAX_OPEN_FILES; i++) {
+            g_file_handles[i].in_use = 0;
+        }
+        memset(g_file_handles, 0, sizeof(g_file_handles));
         exfatUnmount(&g_exfat_volume);
         g_exfat_active = 0;
         return 0;
@@ -464,7 +485,8 @@ static int exfat_IoDevctl(PspIoDrvFileArg *arg, const char *devname,
             break;
     }
 
-    return 0;
+    /* Unknown command → unsupported */
+    return 0x80020325; /* SCE_KERNEL_ERROR_UNSUP */
 }
 
 static int exfat_IoUnk21(PspIoDrvFileArg *arg)

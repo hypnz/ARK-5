@@ -26,7 +26,7 @@ static u32 cluster_to_sector(ExfatVolume *vol, u32 cluster);
 static int read_cluster(ExfatVolume *vol, u32 cluster, u32 offset, void *buf, u32 len);
 static u32 fat_lookup(ExfatVolume *vol, u32 cluster);
 static u32 follow_chain(ExfatVolume *vol, u32 start, u32 count);
-static int find_in_directory(ExfatVolume *vol, u32 dir_cluster,
+static int find_in_directory(ExfatVolume *vol, u32 dir_cluster, int contiguous,
                              const char *name, ExfatFileEntry *out_file,
                              ExfatStreamEntry *out_stream);
 static int resolve_path(ExfatVolume *vol, const char *path,
@@ -556,7 +556,7 @@ static int read_dir_entry_set(ExfatVolume *vol, u32 start_cluster,
  * @param out_stream   Output: Stream extension entry
  * @return 0 if found, <0 if not found or error
  */
-static int find_in_directory(ExfatVolume *vol, u32 dir_cluster,
+static int find_in_directory(ExfatVolume *vol, u32 dir_cluster, int contiguous,
                              const char *name, ExfatFileEntry *out_file,
                              ExfatStreamEntry *out_stream)
 {
@@ -566,7 +566,7 @@ static int find_in_directory(ExfatVolume *vol, u32 dir_cluster,
     ExfatStreamEntry stream_entry;
 
     for (;;) {
-        int ret = read_dir_entry_set(vol, dir_cluster, &offset, 0 /* use FAT chain */,
+        int ret = read_dir_entry_set(vol, dir_cluster, &offset, contiguous,
                                      &file_entry, &stream_entry,
                                      entry_name, sizeof(entry_name));
         if (ret == 0) return -1; /* end of directory, not found */
@@ -602,6 +602,7 @@ static int resolve_path(ExfatVolume *vol, const char *path,
                         ExfatFileEntry *out_file, ExfatStreamEntry *out_stream)
 {
     u32 dir_cluster = vol->root_dir_cluster;
+    int dir_contig = 0; /* root directory uses FAT chain, never contiguous */
     char component[256];
 
     /* Skip leading separator */
@@ -632,7 +633,7 @@ static int resolve_path(ExfatVolume *vol, const char *path,
         while (*path == '/' || *path == '\\') path++;
 
         /* Look up this component */
-        int ret = find_in_directory(vol, dir_cluster, component, out_file, out_stream);
+        int ret = find_in_directory(vol, dir_cluster, dir_contig, component, out_file, out_stream);
         if (ret < 0) return ret;
 
         /* If more path remains, this must be a directory */
@@ -641,6 +642,7 @@ static int resolve_path(ExfatVolume *vol, const char *path,
                 return -1; /* not a directory */
             }
             dir_cluster = out_stream->first_cluster;
+            dir_contig = (out_stream->general_flags & EXFAT_FLAG_CONTIGUOUS) ? 1 : 0;
             if (dir_cluster < EXFAT_FIRST_DATA_CLUSTER) return -2;
         }
     }
@@ -720,16 +722,21 @@ int exfatMount(ExfatVolume *vol, const char *drv_name)
     /* Read the VBR */
     u8 vbr_buf[EXFAT_SECTOR_SIZE];
     ret = read_sector(vol, 0, vbr_buf);
-    if (ret < 0) return -10;
+    if (ret < 0) { ret = -10; goto fail_cleanup; }
 
     ExfatVBR *vbr = (ExfatVBR *)vbr_buf;
 
     /* Validate exFAT signature */
-    if (memcmp(vbr->fs_name, "EXFAT   ", 8) != 0) return -11;
-    if (vbr->boot_signature != 0xAA55) return -12;
+    if (memcmp(vbr->fs_name, "EXFAT   ", 8) != 0) { ret = -11; goto fail_cleanup; }
+    if (vbr->boot_signature != 0xAA55) { ret = -12; goto fail_cleanup; }
 
-    /* Validate sector size */
-    if (vbr->bytes_per_sector_shift < 9 || vbr->bytes_per_sector_shift > 12) return -13;
+    /* Validate sector size — Memory Stick is always 512 bytes.
+     * Reject other sizes to avoid stack buffer overflows in functions that
+     * use EXFAT_SECTOR_SIZE (512) for stack buffers. */
+    if (vbr->bytes_per_sector_shift != 9) { ret = -13; goto fail_cleanup; }
+
+    /* Validate sectors_per_cluster_shift (spec: sector_shift + cluster_shift <= 25) */
+    if (vbr->sectors_per_cluster_shift > 25 - vbr->bytes_per_sector_shift) { ret = -19; goto fail_cleanup; }
 
     /* Parse geometry */
     vol->bytes_per_sector_shift = vbr->bytes_per_sector_shift;
@@ -744,10 +751,10 @@ int exfatMount(ExfatVolume *vol, const char *drv_name)
     vol->root_dir_cluster = vbr->root_dir_cluster;
 
     /* Validate key fields */
-    if (vol->cluster_count == 0) return -14;
-    if (vol->root_dir_cluster < EXFAT_FIRST_DATA_CLUSTER) return -15;
-    if (vol->fat_offset == 0) return -16;
-    if (vol->cluster_heap_offset == 0) return -17;
+    if (vol->cluster_count == 0) { ret = -14; goto fail_cleanup; }
+    if (vol->root_dir_cluster < EXFAT_FIRST_DATA_CLUSTER) { ret = -15; goto fail_cleanup; }
+    if (vol->fat_offset == 0) { ret = -16; goto fail_cleanup; }
+    if (vol->cluster_heap_offset == 0) { ret = -17; goto fail_cleanup; }
 
     /* Allocate sector cache buffer */
     vol->sector_buf_memid = sceKernelAllocPartitionMemory(1, "ExfatSectorBuf",
@@ -784,6 +791,10 @@ int exfatMount(ExfatVolume *vol, const char *drv_name)
 
     vol->mounted = 1;
     return 0;
+
+fail_cleanup:
+    exfatUnmount(vol);
+    return ret;
 }
 
 /*
@@ -827,24 +838,151 @@ void exfatUnmount(ExfatVolume *vol)
 }
 
 /*
+ * Write zeroed data_length and valid_data_length to the on-disk Stream
+ * Extension entry for the file at the given directory cluster + name.
+ * Used by O_TRUNC to persist the truncation.  Caller must hold vol->mutex.
+ */
+static int truncate_stream_on_disk(ExfatVolume *vol, u32 dir_cluster,
+                                    const char *name)
+{
+    u64 offset = 0;
+    ExfatDirEntryRaw raw;
+    char entry_name[256];
+
+    if (!blk_write) return -1;
+
+    for (;;) {
+        u32 clusters_skip = (u32)(offset / vol->bytes_per_cluster);
+        u32 cur = dir_cluster;
+        u32 i;
+        for (i = 0; i < clusters_skip; i++) {
+            cur = fat_lookup(vol, cur);
+            if (cur == EXFAT_CLUSTER_END || cur == EXFAT_CLUSTER_BAD) return -1;
+        }
+        u32 off_in_cluster = (u32)(offset % vol->bytes_per_cluster);
+        int ret = read_cluster(vol, cur, off_in_cluster, &raw, sizeof(raw));
+        if (ret < (int)sizeof(raw)) return -2;
+        offset += sizeof(raw);
+
+        if (raw.entry_type == EXFAT_ENTRY_EOD) return -1;
+        if ((raw.entry_type & 0x80) == 0) continue;
+        if (raw.entry_type != EXFAT_ENTRY_FILE) continue;
+
+        /* Found a File entry — read its Stream + Name entries to check name */
+        ExfatFileEntry *fe = (ExfatFileEntry *)&raw;
+        int secondary = fe->secondary_count;
+        if (secondary < 1) continue;
+
+        u64 stream_offset = offset; /* position of the Stream entry */
+        int got_stream = 0;
+        u16 name_utf16[EXFAT_MAX_NAME_LEN + 1];
+        int name_len = 0, name_off = 0;
+        int s;
+
+        for (s = 0; s < secondary; s++) {
+            clusters_skip = (u32)(offset / vol->bytes_per_cluster);
+            cur = dir_cluster;
+            for (i = 0; i < clusters_skip; i++) {
+                cur = fat_lookup(vol, cur);
+                if (cur == EXFAT_CLUSTER_END || cur == EXFAT_CLUSTER_BAD) return -1;
+            }
+            off_in_cluster = (u32)(offset % vol->bytes_per_cluster);
+            ret = read_cluster(vol, cur, off_in_cluster, &raw, sizeof(raw));
+            if (ret < (int)sizeof(raw)) return -2;
+
+            if (s == 0) stream_offset = offset; /* remember stream position */
+            offset += sizeof(raw);
+
+            if (raw.entry_type == EXFAT_ENTRY_STREAM && !got_stream) {
+                ExfatStreamEntry *se = (ExfatStreamEntry *)&raw;
+                got_stream = 1;
+                name_len = se->name_length;
+                if (name_len > EXFAT_MAX_NAME_LEN) name_len = EXFAT_MAX_NAME_LEN;
+            } else if (raw.entry_type == EXFAT_ENTRY_NAME) {
+                ExfatNameEntry *ne = (ExfatNameEntry *)&raw;
+                int chars = name_len - name_off;
+                if (chars > 15) chars = 15;
+                if (chars > 0) {
+                    memcpy(&name_utf16[name_off], ne->file_name, chars * sizeof(u16));
+                    name_off += chars;
+                }
+            }
+        }
+
+        if (!got_stream) continue;
+        name_utf16[name_off] = 0;
+        utf16_to_ascii(name_utf16, name_off, entry_name, sizeof(entry_name));
+
+        /* Check name match (case-insensitive) */
+        {
+            int ci;
+            int match = 1;
+            for (ci = 0; ; ci++) {
+                char ca = name[ci];
+                char cb = entry_name[ci];
+                if (ca >= 'a' && ca <= 'z') ca -= 32;
+                if (cb >= 'a' && cb <= 'z') cb -= 32;
+                if (ca != cb) { match = 0; break; }
+                if (ca == '\0') break;
+            }
+            if (!match) continue;
+        }
+
+        /* Match! Read-modify-write the sector containing the Stream entry */
+        clusters_skip = (u32)(stream_offset / vol->bytes_per_cluster);
+        cur = dir_cluster;
+        for (i = 0; i < clusters_skip; i++) {
+            cur = fat_lookup(vol, cur);
+            if (cur == EXFAT_CLUSTER_END || cur == EXFAT_CLUSTER_BAD) return -1;
+        }
+        off_in_cluster = (u32)(stream_offset % vol->bytes_per_cluster);
+
+        /* Read the stream entry */
+        ExfatStreamEntry stream_entry;
+        ret = read_cluster(vol, cur, off_in_cluster, &stream_entry, sizeof(stream_entry));
+        if (ret < (int)sizeof(stream_entry)) return -3;
+
+        /* Zero the sizes */
+        stream_entry.data_length = 0;
+        stream_entry.valid_data_length = 0;
+
+        /* Write it back — calculate the physical sector */
+        u32 base_sector = cluster_to_sector(vol, cur);
+        u32 sec_in_cluster = off_in_cluster / vol->bytes_per_sector;
+        u32 off_in_sector = off_in_cluster % vol->bytes_per_sector;
+
+        u8 tmp[EXFAT_SECTOR_SIZE];
+        if (read_sector(vol, base_sector + sec_in_cluster, tmp) < 0) return -4;
+        memcpy(tmp + off_in_sector, &stream_entry, sizeof(stream_entry));
+        if (write_sector(vol, base_sector + sec_in_cluster, tmp) < 0) return -5;
+
+        return 0;
+    }
+}
+
+/*
  * Open a file.
  */
 int exfatOpen(ExfatVolume *vol, const char *path, int flags, ExfatFileHandle *handle)
 {
     if (!vol || !vol->mounted || !handle) return -1;
 
+    sceKernelWaitSema(vol->mutex, 1, NULL);
+
     ExfatFileEntry file_entry;
     ExfatStreamEntry stream_entry;
 
     int ret = resolve_path(vol, path, &file_entry, &stream_entry);
-    if (ret < 0) return ret;
+    if (ret < 0) { sceKernelSignalSema(vol->mutex, 1); return ret; }
 
     /* Can't open directories with file open */
-    if (file_entry.file_attributes & EXFAT_ATTR_DIRECTORY) return -1;
+    if (file_entry.file_attributes & EXFAT_ATTR_DIRECTORY) {
+        sceKernelSignalSema(vol->mutex, 1); return -1;
+    }
 
     /* Check read-only */
     if ((flags & PSP_O_WRONLY) && (file_entry.file_attributes & EXFAT_ATTR_READONLY)) {
-        return -1;
+        sceKernelSignalSema(vol->mutex, 1); return -1;
     }
 
     memset(handle, 0, sizeof(*handle));
@@ -866,15 +1004,43 @@ int exfatOpen(ExfatVolume *vol, const char *path, int flags, ExfatFileHandle *ha
     if (flags & PSP_O_TRUNC) {
         handle->file_size = 0;
         handle->valid_size = 0;
-        /* TODO: actually truncate cluster chain on disk */
+
+        /* Write zeroed sizes back to on-disk Stream Extension entry.
+         * Find parent directory cluster and file name component. */
+        const char *p = path;
+        while (*p == '/' || *p == '\\') p++;
+        const char *last_sep = NULL;
+        const char *s;
+        for (s = p; *s; s++) {
+            if (*s == '/' || *s == '\\') last_sep = s;
+        }
+        u32 parent_cluster = vol->root_dir_cluster;
+        const char *fname = p;
+        if (last_sep) {
+            /* Resolve parent directory */
+            char parent_path[256];
+            int plen = (int)(last_sep - p);
+            if (plen > 255) plen = 255;
+            memcpy(parent_path, p, plen);
+            parent_path[plen] = '\0';
+            ExfatFileEntry pf; ExfatStreamEntry ps;
+            if (resolve_path(vol, parent_path, &pf, &ps) == 0) {
+                parent_cluster = ps.first_cluster;
+            }
+            fname = last_sep + 1;
+            while (*fname == '/' || *fname == '\\') fname++;
+        }
+        truncate_stream_on_disk(vol, parent_cluster, fname);
     }
 
     /* Handle append */
     if (flags & PSP_O_APPEND) {
         handle->position = handle->file_size;
-        /* Seek to end cluster */
+        /* Seek to the last occupied cluster (not one past it).
+         * When file_size is an exact multiple of bytes_per_cluster,
+         * use (file_size - 1) to stay on the last allocated cluster. */
         if (handle->file_size > 0 && handle->first_cluster >= EXFAT_FIRST_DATA_CLUSTER) {
-            u32 clusters_to_skip = (u32)(handle->file_size / vol->bytes_per_cluster);
+            u32 clusters_to_skip = (u32)((handle->file_size - 1) / vol->bytes_per_cluster);
             if (handle->contiguous) {
                 handle->cur_cluster = handle->first_cluster + clusters_to_skip;
             } else {
@@ -890,6 +1056,7 @@ int exfatOpen(ExfatVolume *vol, const char *path, int flags, ExfatFileHandle *ha
         }
     }
 
+    sceKernelSignalSema(vol->mutex, 1);
     return 0;
 }
 
@@ -898,9 +1065,12 @@ int exfatOpen(ExfatVolume *vol, const char *path, int flags, ExfatFileHandle *ha
  */
 void exfatClose(ExfatVolume *vol, ExfatFileHandle *handle)
 {
-    if (handle) {
+    if (!vol || !handle) return;
+    sceKernelWaitSema(vol->mutex, 1, NULL);
+    if (handle->in_use) {
         memset(handle, 0, sizeof(*handle));
     }
+    sceKernelSignalSema(vol->mutex, 1);
 }
 
 /*
@@ -912,12 +1082,16 @@ int exfatRead(ExfatVolume *vol, ExfatFileHandle *handle, void *buf, int len)
     if (len <= 0) return 0;
     if (handle->is_dir) return -1;
 
+    sceKernelWaitSema(vol->mutex, 1, NULL);
+
     /* Clamp to file size */
-    if (handle->position >= (SceOff)handle->file_size) return 0;
+    if (handle->position >= (SceOff)handle->file_size) {
+        sceKernelSignalSema(vol->mutex, 1); return 0;
+    }
     if (handle->position + len > (SceOff)handle->file_size) {
         len = (int)((SceOff)handle->file_size - handle->position);
     }
-    if (len <= 0) return 0;
+    if (len <= 0) { sceKernelSignalSema(vol->mutex, 1); return 0; }
 
     int bytes_read = 0;
     u32 cluster = handle->cur_cluster;
@@ -937,7 +1111,7 @@ int exfatRead(ExfatVolume *vol, ExfatFileHandle *handle, void *buf, int len)
         /* Read from cluster */
         int ret = read_cluster(vol, cluster, offset_in_cluster,
                                (u8 *)buf + bytes_read, to_read);
-        if (ret < 0) return ret;
+        if (ret < 0) { sceKernelSignalSema(vol->mutex, 1); return ret; }
         if (ret == 0) break;
 
         bytes_read += ret;
@@ -960,6 +1134,7 @@ int exfatRead(ExfatVolume *vol, ExfatFileHandle *handle, void *buf, int len)
         }
     }
 
+    sceKernelSignalSema(vol->mutex, 1);
     return bytes_read;
 }
 
@@ -976,6 +1151,8 @@ int exfatWrite(ExfatVolume *vol, ExfatFileHandle *handle, const void *buf, int l
     if (!blk_write) return -1;
     if (len <= 0) return 0;
     if (handle->is_dir) return -1;
+
+    sceKernelWaitSema(vol->mutex, 1, NULL);
 
     int bytes_written = 0;
     u32 cluster = handle->cur_cluster;
@@ -1006,17 +1183,23 @@ int exfatWrite(ExfatVolume *vol, ExfatFileHandle *handle, const void *buf, int l
             if (offset_in_sector == 0 && chunk == vol->bytes_per_sector) {
                 /* Full sector write */
                 if (write_sector(vol, cur_sector,
-                                 (const u8 *)buf + bytes_written + written_chunk) < 0)
+                                 (const u8 *)buf + bytes_written + written_chunk) < 0) {
+                    sceKernelSignalSema(vol->mutex, 1);
                     return bytes_written > 0 ? bytes_written : -2;
+                }
             } else {
                 /* Partial sector — read-modify-write */
                 u8 tmp[EXFAT_SECTOR_SIZE];
-                if (read_sector(vol, cur_sector, tmp) < 0)
+                if (read_sector(vol, cur_sector, tmp) < 0) {
+                    sceKernelSignalSema(vol->mutex, 1);
                     return bytes_written > 0 ? bytes_written : -2;
+                }
                 memcpy(tmp + offset_in_sector,
                        (const u8 *)buf + bytes_written + written_chunk, chunk);
-                if (write_sector(vol, cur_sector, tmp) < 0)
+                if (write_sector(vol, cur_sector, tmp) < 0) {
+                    sceKernelSignalSema(vol->mutex, 1);
                     return bytes_written > 0 ? bytes_written : -2;
+                }
             }
 
             written_chunk += chunk;
@@ -1039,6 +1222,11 @@ int exfatWrite(ExfatVolume *vol, ExfatFileHandle *handle, const void *buf, int l
         if ((handle->position % vol->bytes_per_cluster) == 0) {
             if (handle->contiguous) {
                 cluster++;
+                /* Bounds check for contiguous files — same as read path */
+                if (cluster - handle->first_cluster >=
+                    (handle->file_size + vol->bytes_per_cluster - 1) / vol->bytes_per_cluster) {
+                    cluster = EXFAT_CLUSTER_END;
+                }
             } else {
                 cluster = fat_lookup(vol, cluster);
             }
@@ -1047,6 +1235,7 @@ int exfatWrite(ExfatVolume *vol, ExfatFileHandle *handle, const void *buf, int l
         }
     }
 
+    sceKernelSignalSema(vol->mutex, 1);
     return bytes_written;
 }
 
@@ -1057,6 +1246,8 @@ SceOff exfatSeek(ExfatVolume *vol, ExfatFileHandle *handle, SceOff offset, int w
 {
     if (!vol || !vol->mounted || !handle || !handle->in_use) return -1;
 
+    sceKernelWaitSema(vol->mutex, 1, NULL);
+
     SceOff new_pos;
 
     switch (whence) {
@@ -1064,16 +1255,16 @@ SceOff exfatSeek(ExfatVolume *vol, ExfatFileHandle *handle, SceOff offset, int w
             new_pos = offset;
             break;
         case PSP_SEEK_CUR:
-            new_pos = handle->position + offset;
+            new_pos = (SceOff)handle->position + offset;
             break;
         case PSP_SEEK_END:
             new_pos = (SceOff)handle->file_size + offset;
             break;
         default:
-            return -1;
+            sceKernelSignalSema(vol->mutex, 1); return -1;
     }
 
-    if (new_pos < 0) return -1;
+    if (new_pos < 0) { sceKernelSignalSema(vol->mutex, 1); return -1; }
 
     /* For non-directory files, don't seek past file size */
     if (!handle->is_dir && new_pos > (SceOff)handle->file_size) {
@@ -1100,7 +1291,7 @@ SceOff exfatSeek(ExfatVolume *vol, ExfatFileHandle *handle, SceOff offset, int w
             for (i = 0; i < steps; i++) {
                 cluster = fat_lookup(vol, cluster);
                 if (cluster == EXFAT_CLUSTER_END || cluster == EXFAT_CLUSTER_BAD) break;
-                if (++safety > EXFAT_MAX_CHAIN_LEN) return -2;
+                if (++safety > EXFAT_MAX_CHAIN_LEN) { sceKernelSignalSema(vol->mutex, 1); return -2; }
             }
             handle->cur_cluster = cluster;
             handle->cluster_offset = target_cluster_idx;
@@ -1112,7 +1303,7 @@ SceOff exfatSeek(ExfatVolume *vol, ExfatFileHandle *handle, SceOff offset, int w
             for (i = 0; i < target_cluster_idx; i++) {
                 cluster = fat_lookup(vol, cluster);
                 if (cluster == EXFAT_CLUSTER_END || cluster == EXFAT_CLUSTER_BAD) break;
-                if (++safety > EXFAT_MAX_CHAIN_LEN) return -2;
+                if (++safety > EXFAT_MAX_CHAIN_LEN) { sceKernelSignalSema(vol->mutex, 1); return -2; }
             }
             handle->cur_cluster = cluster;
             handle->cluster_offset = target_cluster_idx;
@@ -1120,6 +1311,7 @@ SceOff exfatSeek(ExfatVolume *vol, ExfatFileHandle *handle, SceOff offset, int w
     }
 
     handle->position = new_pos;
+    sceKernelSignalSema(vol->mutex, 1);
     return new_pos;
 }
 
@@ -1130,13 +1322,17 @@ int exfatDopen(ExfatVolume *vol, const char *path, ExfatFileHandle *handle)
 {
     if (!vol || !vol->mounted || !handle) return -1;
 
+    sceKernelWaitSema(vol->mutex, 1, NULL);
+
     ExfatFileEntry file_entry;
     ExfatStreamEntry stream_entry;
 
     int ret = resolve_path(vol, path, &file_entry, &stream_entry);
-    if (ret < 0) return ret;
+    if (ret < 0) { sceKernelSignalSema(vol->mutex, 1); return ret; }
 
-    if (!(file_entry.file_attributes & EXFAT_ATTR_DIRECTORY)) return -1;
+    if (!(file_entry.file_attributes & EXFAT_ATTR_DIRECTORY)) {
+        sceKernelSignalSema(vol->mutex, 1); return -1;
+    }
 
     memset(handle, 0, sizeof(*handle));
     handle->in_use = 1;
@@ -1155,6 +1351,7 @@ int exfatDopen(ExfatVolume *vol, const char *path, ExfatFileHandle *handle)
     handle->modify_ts = file_entry.modify_timestamp;
     handle->access_ts = file_entry.access_timestamp;
 
+    sceKernelSignalSema(vol->mutex, 1);
     return 0;
 }
 
@@ -1164,6 +1361,8 @@ int exfatDopen(ExfatVolume *vol, const char *path, ExfatFileHandle *handle)
 int exfatDread(ExfatVolume *vol, ExfatFileHandle *handle, SceIoDirent *dirent)
 {
     if (!vol || !vol->mounted || !handle || !handle->in_use || !handle->is_dir || !dirent) return -1;
+
+    sceKernelWaitSema(vol->mutex, 1, NULL);
 
     ExfatFileEntry file_entry;
     ExfatStreamEntry stream_entry;
@@ -1175,7 +1374,7 @@ int exfatDread(ExfatVolume *vol, ExfatFileHandle *handle, SceIoDirent *dirent)
                                  &file_entry, &stream_entry,
                                  name_buf, sizeof(name_buf));
 
-    if (ret <= 0) return ret; /* 0 = end, <0 = error */
+    if (ret <= 0) { sceKernelSignalSema(vol->mutex, 1); return ret; } /* 0 = end, <0 = error */
 
     handle->dir_offset = (u32)offset;
 
@@ -1210,6 +1409,7 @@ int exfatDread(ExfatVolume *vol, ExfatFileHandle *handle, SceIoDirent *dirent)
     exfat_ts_to_psp(file_entry.access_timestamp, &dirent->d_stat.sce_st_atime);
     exfat_ts_to_psp(file_entry.modify_timestamp, &dirent->d_stat.sce_st_mtime);
 
+    sceKernelSignalSema(vol->mutex, 1);
     return 1;
 }
 
@@ -1220,11 +1420,13 @@ int exfatGetstat(ExfatVolume *vol, const char *path, SceIoStat *stat)
 {
     if (!vol || !vol->mounted || !stat) return -1;
 
+    sceKernelWaitSema(vol->mutex, 1, NULL);
+
     ExfatFileEntry file_entry;
     ExfatStreamEntry stream_entry;
 
     int ret = resolve_path(vol, path, &file_entry, &stream_entry);
-    if (ret < 0) return ret;
+    if (ret < 0) { sceKernelSignalSema(vol->mutex, 1); return ret; }
 
     memset(stat, 0, sizeof(*stat));
 
@@ -1247,6 +1449,7 @@ int exfatGetstat(ExfatVolume *vol, const char *path, SceIoStat *stat)
     exfat_ts_to_psp(file_entry.access_timestamp, &stat->sce_st_atime);
     exfat_ts_to_psp(file_entry.modify_timestamp, &stat->sce_st_mtime);
 
+    sceKernelSignalSema(vol->mutex, 1);
     return 0;
 }
 

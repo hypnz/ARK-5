@@ -19,6 +19,7 @@
 #include "overclock.h"
 #include "ssl_tls12.h"
 #include "cert_update.h"
+#include "ssl_sni.h"
 
 
 extern u32 psp_model;
@@ -352,6 +353,11 @@ int ARKPSPOnModuleStart(SceModule * mod){
         if (se_config->ssl) {
             /* TLS binary patching: upgrade version bytes and cipher suites */
             patchSceNetSsl(ssl_mod, mod, se_config->ssl);
+
+            /* SNI extension: inject Server Name Indication into ClientHello
+             * so HTTPS works on shared-hosting servers.
+             * Auto-enabled when SSL mode >= TLS 1.2 */
+            patchSslSni(ssl_mod, mod);
         }
         if (se_config->certs) {
             /* Root CA certificate update: redirect flash0 cert reads

@@ -69,6 +69,7 @@ typedef struct
     u8 battery_step_down; // 0=off, 1=step down clock on low battery
     u8 exfat; // 0=off, 1=exFAT filesystem support
     u8 fps_patch; // 0=off, 1=60fps patch auto-apply
+    u8 brick_protect; // 0=off, 1=global brick protection
     u8 launcher;
     u8 highmem;
     u8 mscache;

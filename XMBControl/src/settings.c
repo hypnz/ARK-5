@@ -173,6 +173,10 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
         config.fps_patch = opt;
         return 1;
     }
+    else if (strcasecmp(path, "brick_protect") == 0){
+        config.brick_protect = opt;
+        return 1;
+    }
     else if (strcasecmp(path, "launcher") == 0){
         config.launcher = opt;
         return 1;
@@ -364,6 +368,7 @@ void loadSettings(){
     FIX_BOOLEAN(config.battery_step_down);
     FIX_BOOLEAN(config.exfat);
     FIX_BOOLEAN(config.fps_patch);
+    FIX_BOOLEAN(config.brick_protect);
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 
@@ -467,6 +472,7 @@ void saveSettings(){
     processSetting(fd, line, "battery_step_down", config.battery_step_down);
     processSetting(fd, line, "exfat", config.exfat);
     processSetting(fd, line, "fps_patch", config.fps_patch);
+    processSetting(fd, line, "brick_protect", config.brick_protect);
     processSetting(fd, line, "launcher", config.launcher);
     switch (config.highmem){
         case HIGHMEM_FORCE_OFF:    processSetting(fd, line, "highmem", 0); break;

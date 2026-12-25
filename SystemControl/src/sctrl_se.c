@@ -53,6 +53,7 @@ SEConfigARK se_config = {
     .ssl = 0,  // SSL/TLS upgrade off by default (safe: original TLS 1.0 stack active)
     .certs = 1, // Root CA cert update on by default (redirects expired flash0 certs)
     .vitamute = 1,
+    .brick_protect = 1, // Global brick protection on by default
 };
 
 char *GetUmdFile(void) __attribute__((alias("sctrlSEGetUmdFile")));

@@ -23,6 +23,7 @@ target_sources(systemctrl PRIVATE
 	src/missingfunc.c
 	src/modulemanager.c
 	src/msstor_cache.c
+	src/brickprotect.c
 	src/exfat_core.c
 	src/exfat_drv.c
 	src/nid_660_data.c

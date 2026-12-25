@@ -148,6 +148,9 @@ static void settingsHandler(const char* path, u8 enabled){
     else if (strcasecmp(path, "fps_patch") == 0){ // 60fps patch auto-apply
         se_config.fps_patch = enabled;
     }
+    else if (strcasecmp(path, "brick_protect") == 0){ // Global brick protection
+        se_config.brick_protect = enabled;
+    }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;
     }

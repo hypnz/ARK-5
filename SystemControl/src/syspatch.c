@@ -38,6 +38,7 @@
 #include "systemctrl_private.h"
 #include "np9660.h"
 #include "clockmgr.h"
+#include "brickprotect.h"
 
 
 extern void extendUtilityModules();
@@ -231,6 +232,11 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
             // patch QA flags settings
             if (se_config.qaflags){
                 patch_qaflags();
+            }
+
+            // handle brick protection system
+            if (se_config.brick_protect) {
+                brickProtectInit();
             }
 
             // handle exFAT filesystem support

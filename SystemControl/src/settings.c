@@ -39,6 +39,21 @@ extern SEConfigARK se_config;
 int settingsLoaded = 0;
 int disable_settings = 0;
 
+/* Parse a clock profile value string to cpubus_clocks enum.
+ * Accepts: "default", "133", "222", "333", "383", "403", "423", "443", "custom" */
+static u8 clockmgrParseProfile(const char* val){
+    if (strcasecmp(val, "default") == 0) return CPU_BUS_CLOCK_DEFAULT;
+    if (strcmp(val, "133") == 0)          return CPU_BUS_CLOCK_133;
+    if (strcmp(val, "222") == 0)          return CPU_BUS_CLOCK_222;
+    if (strcmp(val, "333") == 0)          return CPU_BUS_CLOCK_333;
+    if (strcmp(val, "383") == 0)          return CPU_BUS_CLOCK_383;
+    if (strcmp(val, "403") == 0)          return CPU_BUS_CLOCK_403;
+    if (strcmp(val, "423") == 0)          return CPU_BUS_CLOCK_423;
+    if (strcmp(val, "443") == 0)          return CPU_BUS_CLOCK_443;
+    if (strcasecmp(val, "custom") == 0)  return CPU_BUS_CLOCK_CUSTOM;
+    return CPU_BUS_CLOCK_DEFAULT;
+}
+
 static void settingsHandler(const char* path, u8 enabled){
     int apitype = sceKernelInitApitype();
     if (strcasecmp(path, "cpuclock:333") == 0 || strcasecmp(path, "overclock") == 0){ // set CPU speed to max
@@ -108,6 +123,24 @@ static void settingsHandler(const char* path, u8 enabled){
     }
     else if (strcasecmp(path, "dns") == 0){ // DNS override for fan-run game servers
         se_config.dns = enabled;
+    }
+    else if (strcasecmp(path, "clockmgr") == 0){ // Smart CPU clock manager
+        se_config.clockmgr_enabled = enabled;
+    }
+    else if (strncasecmp(path, "clockprofile_vsh:", 17) == 0){ // VSH clock profile
+        se_config.clock_profile_vsh = clockmgrParseProfile(path + 17);
+    }
+    else if (strncasecmp(path, "clockprofile_game:", 18) == 0){ // Game clock profile
+        se_config.clock_profile_game = clockmgrParseProfile(path + 18);
+    }
+    else if (strncasecmp(path, "clockprofile_homebrew:", 21) == 0){ // Homebrew clock profile
+        se_config.clock_profile_homebrew = clockmgrParseProfile(path + 21);
+    }
+    else if (strncasecmp(path, "clockprofile_pops:", 18) == 0){ // POPS clock profile
+        se_config.clock_profile_pops = clockmgrParseProfile(path + 18);
+    }
+    else if (strcasecmp(path, "battery_step_down") == 0){ // Battery-aware clock throttle
+        se_config.battery_step_down = enabled;
     }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;

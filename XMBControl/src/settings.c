@@ -21,6 +21,35 @@ extern SEConfigARK se_config;
 
 List custom_config;
 
+/* Parse a clock profile value string to cpubus_clocks enum */
+static u8 xmbParseClockProfile(const char* val){
+    if (strcasecmp(val, "default") == 0) return CPU_BUS_CLOCK_DEFAULT;
+    if (strcmp(val, "133") == 0)          return CPU_BUS_CLOCK_133;
+    if (strcmp(val, "222") == 0)          return CPU_BUS_CLOCK_222;
+    if (strcmp(val, "333") == 0)          return CPU_BUS_CLOCK_333;
+    if (strcmp(val, "383") == 0)          return CPU_BUS_CLOCK_383;
+    if (strcmp(val, "403") == 0)          return CPU_BUS_CLOCK_403;
+    if (strcmp(val, "423") == 0)          return CPU_BUS_CLOCK_423;
+    if (strcmp(val, "443") == 0)          return CPU_BUS_CLOCK_443;
+    if (strcasecmp(val, "custom") == 0)  return CPU_BUS_CLOCK_CUSTOM;
+    return CPU_BUS_CLOCK_DEFAULT;
+}
+
+/* Map cpubus_clocks enum value to its string name for saving */
+static const char* clockProfileToStr(u8 profile){
+    switch (profile) {
+    case CPU_BUS_CLOCK_133:    return "133";
+    case CPU_BUS_CLOCK_222:    return "222";
+    case CPU_BUS_CLOCK_333:    return "333";
+    case CPU_BUS_CLOCK_383:    return "383";
+    case CPU_BUS_CLOCK_403:    return "403";
+    case CPU_BUS_CLOCK_423:    return "423";
+    case CPU_BUS_CLOCK_443:    return "443";
+    case CPU_BUS_CLOCK_CUSTOM: return "custom";
+    default:                   return "default";
+    }
+}
+
 static void convertClockConfig(unsigned char cfg, unsigned char value){
     // XMB only
     if (cfg == VSH_ONLY){
@@ -106,6 +135,30 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
     }
     else if (strcasecmp(path, "dns") == 0){
         config.dns = opt;
+        return 1;
+    }
+    else if (strcasecmp(path, "clockmgr") == 0){
+        config.clockmgr = opt;
+        return 1;
+    }
+    else if (strncasecmp(path, "clockprofile_vsh:", 17) == 0){
+        config.clockprofile_vsh = xmbParseClockProfile(path + 17);
+        return 1;
+    }
+    else if (strncasecmp(path, "clockprofile_game:", 18) == 0){
+        config.clockprofile_game = xmbParseClockProfile(path + 18);
+        return 1;
+    }
+    else if (strncasecmp(path, "clockprofile_homebrew:", 21) == 0){
+        config.clockprofile_homebrew = xmbParseClockProfile(path + 21);
+        return 1;
+    }
+    else if (strncasecmp(path, "clockprofile_pops:", 18) == 0){
+        config.clockprofile_pops = xmbParseClockProfile(path + 18);
+        return 1;
+    }
+    else if (strcasecmp(path, "battery_step_down") == 0){
+        config.battery_step_down = opt;
         return 1;
     }
     else if (strcasecmp(path, "launcher") == 0){
@@ -291,6 +344,12 @@ void loadSettings(){
     if (config.ssl > 2) config.ssl = 0;  // clamp invalid to OFF (safe default)
     FIX_BOOLEAN(config.certs);
     FIX_BOOLEAN(config.dns);
+    FIX_BOOLEAN(config.clockmgr);
+    if (config.clockprofile_vsh > CPU_BUS_CLOCK_CUSTOM) config.clockprofile_vsh = CPU_BUS_CLOCK_DEFAULT;
+    if (config.clockprofile_game > CPU_BUS_CLOCK_CUSTOM) config.clockprofile_game = CPU_BUS_CLOCK_DEFAULT;
+    if (config.clockprofile_homebrew > CPU_BUS_CLOCK_CUSTOM) config.clockprofile_homebrew = CPU_BUS_CLOCK_DEFAULT;
+    if (config.clockprofile_pops > CPU_BUS_CLOCK_CUSTOM) config.clockprofile_pops = CPU_BUS_CLOCK_DEFAULT;
+    FIX_BOOLEAN(config.battery_step_down);
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 
@@ -374,6 +433,24 @@ void saveSettings(){
     }
     processSetting(fd, line, "certs", config.certs);
     processSetting(fd, line, "dns", config.dns);
+    processSetting(fd, line, "clockmgr", config.clockmgr);
+    if (config.clockprofile_vsh != CPU_BUS_CLOCK_DEFAULT){
+        snprintf(line, LINE_BUFFER_SIZE, "always, clockprofile_vsh:%s, on\n", clockProfileToStr(config.clockprofile_vsh));
+        sceIoWrite(fd, line, strlen(line));
+    }
+    if (config.clockprofile_game != CPU_BUS_CLOCK_DEFAULT){
+        snprintf(line, LINE_BUFFER_SIZE, "always, clockprofile_game:%s, on\n", clockProfileToStr(config.clockprofile_game));
+        sceIoWrite(fd, line, strlen(line));
+    }
+    if (config.clockprofile_homebrew != CPU_BUS_CLOCK_DEFAULT){
+        snprintf(line, LINE_BUFFER_SIZE, "always, clockprofile_homebrew:%s, on\n", clockProfileToStr(config.clockprofile_homebrew));
+        sceIoWrite(fd, line, strlen(line));
+    }
+    if (config.clockprofile_pops != CPU_BUS_CLOCK_DEFAULT){
+        snprintf(line, LINE_BUFFER_SIZE, "always, clockprofile_pops:%s, on\n", clockProfileToStr(config.clockprofile_pops));
+        sceIoWrite(fd, line, strlen(line));
+    }
+    processSetting(fd, line, "battery_step_down", config.battery_step_down);
     processSetting(fd, line, "launcher", config.launcher);
     switch (config.highmem){
         case HIGHMEM_FORCE_OFF:    processSetting(fd, line, "highmem", 0); break;

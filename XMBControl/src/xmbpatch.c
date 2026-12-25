@@ -83,6 +83,12 @@ enum{
     CPU_CLOCK_VSH,
     OVERCLOCK_VALUES,
     OVERCLOCK_CLEANUP,
+    CLOCK_MANAGER,
+    CLOCK_PROFILE_VSH,
+    CLOCK_PROFILE_GAME,
+    CLOCK_PROFILE_HOMEBREW,
+    CLOCK_PROFILE_POPS,
+    BATTERY_STEP_DOWN,
     WPA2_SUPPORT,
     SSL_SUPPORT,
     CERT_UPDATE,
@@ -260,6 +266,18 @@ char* convert_battery_opts[] = {
     "Pandora",
 };
 
+char* clockprofile_settings[] = {
+    "Default",
+    "133 MHz",
+    "222 MHz",
+    "333 MHz",
+    "383 MHz",
+    "403 MHz",
+    "423 MHz",
+    "443 MHz",
+    "Custom"
+};
+
 char* mscache_options[] = {
     "Off",
     "4 KiB",
@@ -305,6 +323,12 @@ XmbControlItem xmbitems[] =
     { CPU_CLOCK_VSH       +PLUGINS_CONTEXT+2, 0, "CPU Clock in XMB", "Set the CPU clock speed while in the XMB." },
     { OVERCLOCK_VALUES    +PLUGINS_CONTEXT+2, 0, "Overclock Values", "Configure which values to use for overclocking." },
     { OVERCLOCK_CLEANUP   +PLUGINS_CONTEXT+2, 0, "Overclock Cleanup", "Undo Overclock when the system does a soft reboot." },
+    { CLOCK_MANAGER       +PLUGINS_CONTEXT+2, 0, "Smart Clock Manager", "Auto-select CPU speed by app type (VSH/game/homebrew/POPS)." },
+    { CLOCK_PROFILE_VSH   +PLUGINS_CONTEXT+2, 0, "Clock Profile: XMB", "CPU speed when in XMB/VSH menu." },
+    { CLOCK_PROFILE_GAME  +PLUGINS_CONTEXT+2, 0, "Clock Profile: Game", "CPU speed for retail/ISO games." },
+    { CLOCK_PROFILE_HOMEBREW+PLUGINS_CONTEXT+2, 0, "Clock Profile: Homebrew", "CPU speed for homebrew applications." },
+    { CLOCK_PROFILE_POPS  +PLUGINS_CONTEXT+2, 0, "Clock Profile: POPS", "CPU speed for PS1 (POPS) emulation." },
+    { BATTERY_STEP_DOWN   +PLUGINS_CONTEXT+2, 0, "Battery Step-Down", "Reduce clock to 222 MHz when battery is low (<20%)." },
     { WPA2_SUPPORT        +PLUGINS_CONTEXT+2, 0, "WPA2 Support", "Configure WPA2 cipher mode for wireless connections." },
     { SSL_SUPPORT         +PLUGINS_CONTEXT+2, 0, "SSL/TLS Mode", "Upgrade HTTPS to TLS 1.2/1.3 via binary patching (default: off)." },
     { CERT_UPDATE         +PLUGINS_CONTEXT+2, 0, "Root CA Certs", "Use updated root CA certificates for HTTPS (place certs in ARK/certs/)." },
@@ -350,6 +374,12 @@ struct {
     ITEM_OPT(clock_settings), // Clock VSH
     ITEM_OPT(overclockvalues_settings), // Overclock Values
     ITEM_OPT(boolean_settings), // Overclock Cleanup
+    ITEM_OPT(boolean_settings), // Smart Clock Manager
+    ITEM_OPT(clockprofile_settings), // Clock Profile: XMB
+    ITEM_OPT(clockprofile_settings), // Clock Profile: Game
+    ITEM_OPT(clockprofile_settings), // Clock Profile: Homebrew
+    ITEM_OPT(clockprofile_settings), // Clock Profile: POPS
+    ITEM_OPT(boolean_settings), // Battery Step-Down
     ITEM_OPT(wpa2_settings), // WPA2 ( Thanks again @Moment )
     ITEM_OPT(ssl_settings), // SSL/TLS Mode
     ITEM_OPT(cert_settings), // Root CA Certificates
@@ -1121,6 +1151,14 @@ void AddSysconfContextItem(char *text, char *subtitle, char *regkey)
 int skipSetting(int i){
     if (i == ACTIVATE_CODECS && codecs_active) return 1;
     if (i == BATTERY_CONVERT && battery_type < 0) return 1;
+    // Hide clock profile sub-items when clock manager is off
+    if (!config.clockmgr && (
+        i == CLOCK_PROFILE_VSH ||
+        i == CLOCK_PROFILE_GAME ||
+        i == CLOCK_PROFILE_HOMEBREW ||
+        i == CLOCK_PROFILE_POPS ||
+        i == BATTERY_STEP_DOWN
+    )) return 1;
     if (IS_VITA((&ark_config))) return (
         i == USB_DEVICE ||
         i == USB_READONLY ||
@@ -1137,7 +1175,13 @@ int skipSetting(int i){
         i == GO_PAUSE_DELETE ||
         i == VITA_MUTE ||
         i == OVERCLOCK_VALUES ||
-        i == OVERCLOCK_CLEANUP
+        i == OVERCLOCK_CLEANUP ||
+        i == CLOCK_MANAGER ||
+        i == CLOCK_PROFILE_VSH ||
+        i == CLOCK_PROFILE_GAME ||
+        i == CLOCK_PROFILE_HOMEBREW ||
+        i == CLOCK_PROFILE_POPS ||
+        i == BATTERY_STEP_DOWN
     );
     else if (psp_model == PSP_1000) return (
         i == USB_CHARGE ||
@@ -1427,6 +1471,12 @@ int vshGetRegistryValuePatched(u32 *option, char *name, void *arg2, int size, in
                 config.clock_vsh,
                 config.overclock_table,
                 config.overclock_cleanup,
+                config.clockmgr,
+                config.clockprofile_vsh,
+                config.clockprofile_game,
+                config.clockprofile_homebrew,
+                config.clockprofile_pops,
+                config.battery_step_down,
                 config.wpa2,
                 config.ssl,
                 config.certs,
@@ -1517,6 +1567,12 @@ int vshSetRegistryValuePatched(u32 *option, char *name, int size, int *value)
                 &config.clock_vsh,
                 &config.overclock_table,
                 &config.overclock_cleanup,
+                &config.clockmgr,
+                &config.clockprofile_vsh,
+                &config.clockprofile_game,
+                &config.clockprofile_homebrew,
+                &config.clockprofile_pops,
+                &config.battery_step_down,
                 &config.wpa2,
                 &config.ssl,
                 &config.certs,

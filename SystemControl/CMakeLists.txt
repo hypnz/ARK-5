@@ -4,6 +4,7 @@ target_sources(systemctrl PRIVATE
    main.c
 	src/configparser.c
 	src/controller.c
+	src/clockmgr.c
 	src/cpuclock.c
 	src/cryptography.c
 	src/dummy.c

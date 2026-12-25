@@ -11,6 +11,7 @@ target_sources(xmbcontrol PRIVATE
    src/settings.c
    src/utils.c
    src/vshcube.c
+   src/vshgfx.c
    src/vshgu.c
    src/vshmenu.c
    src/xmbpatch.c

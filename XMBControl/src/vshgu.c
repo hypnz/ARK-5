@@ -27,13 +27,16 @@ OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include <vshctrl.h>
 #include <kubridge.h>
 
+#include "vshgfx.h"
+
 
 #define BUF_WIDTH               512
 
+/* 32KB display list for GU-accelerated drawing API (static to avoid per-frame malloc) */
+static u8 __attribute__((aligned(64))) gfx_display_list[32768];
+
 static SctrlFunctionPatchData display_patch;
 static int (*prevDisplaySetFrameBuf)(void*, int, int, int) = NULL;
-
-static void* list = NULL;
 
 extern int vshmenu_running;
 extern void (*vshmenu_draw)(void* frame);
@@ -49,13 +52,16 @@ static int vshDisplaySetFrameBuf(void *frameBuf, int bufferwidth, int pixelforma
         PspGeContext* gectx = memalign(64, sizeof(PspGeContext));
         int state = sceKernelSuspendDispatchThread();
         sceGeSaveContext(gectx);
-        // draw
-        list = memalign(64, 2048);
-        sceGuStart(GU_DIRECT, list);
+        // draw using static 32KB display list
+        sceGuStart(GU_DIRECT, gfx_display_list);
         sceGuDrawBuffer(GU_PSM_8888, frame, BUF_WIDTH);
+        // 2D drawing API: begin → plugin draw → end
+        vshgfx_begin();
         if (vshmenu_draw){
             vshmenu_draw(frame);
         }
+        vshgfx_end();
+        // 3D cube drawing (sets its own GU state)
         vshcube_draw(frame);
         // sync
         {
@@ -68,7 +74,6 @@ static int vshDisplaySetFrameBuf(void *frameBuf, int bufferwidth, int pixelforma
         sceKernelResumeDispatchThread(state);
         sceGeRestoreContext(gectx);
         free(gectx);
-        free(list);
         sceKernelCpuResumeIntrWithSync(intr);
     }
 

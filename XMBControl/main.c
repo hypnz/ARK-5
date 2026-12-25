@@ -20,6 +20,7 @@
 #include "list.h"
 #include "settings.h"
 #include "plugins.h"
+#include "vshgfx.h"
 
 PSP_MODULE_INFO("XmbControl", 0x0007, 2, 1);
 
@@ -41,6 +42,7 @@ int module_start(SceSize args, void *argp)
     
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
 
+    vshgfx_init();
     vshcube_init();
     vshgu_init();
 

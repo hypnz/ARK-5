@@ -391,11 +391,6 @@ int iso_cache_read(struct IoReadArg *arg)
 
         ret = add_cache(arg);
         read_missed += len;
-    } else {
-        // we have to sleep a bit to prevent mystery freeze in KHBBS (from worldmap to location)
-        // it's caused by caching too fast 
-        // tested NFS Carbon: Own the city, seems delaying 100 wasn't enough...
-        sceKernelDelayThread(MAX(512, len / 16));
     }
 
 #ifdef CACHE_TEST

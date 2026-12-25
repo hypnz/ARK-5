@@ -45,7 +45,7 @@ static char *oe_strdup(const char *str)
         return p;
     }
 
-    strcpy(p, str);
+    memcpy(p, str, len);
 
     return p;
 }

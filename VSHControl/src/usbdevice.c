@@ -46,8 +46,7 @@ static SceUID load_start_usbdevice(void)
     SceUID modid = -1;
     int ret;
     char mod[ARK_PATH_SIZE];
-    strcpy(mod, ark_config->arkpath);
-    strcat(mod, USBDEV_PRX);
+    snprintf(mod, sizeof(mod), "%s%s", ark_config->arkpath, USBDEV_PRX);
 
     modid = sceKernelLoadModule(mod, 0, NULL);
 

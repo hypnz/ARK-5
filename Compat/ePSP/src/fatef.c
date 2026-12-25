@@ -1,4 +1,5 @@
 #include <string.h>
+#include <stdio.h>
 
 #include <pspthreadman_kernel.h>
 
@@ -14,9 +15,8 @@ static int _sceIoEfHandler(u32* args)
     char *file = (char *)args[2];
 
     char path[256];
-    strcpy(path, "/__ef0__");
-    strcat(path, file);
-    
+    snprintf(path, sizeof(path), "/__ef0__%s", file);
+
     // Forward Call
     return IoFunc(arg, path, args[3], args[4]);
 }
@@ -27,12 +27,10 @@ static int _sceIoEfRename(u32* args){
     const char *newname = (const char *)args[2];
 
     char oldpath[256];
-    strcpy(oldpath, "/__ef0__");
-    strcat(oldpath, oldname);
+    snprintf(oldpath, sizeof(oldpath), "/__ef0__%s", oldname);
 
     char newpath[256];
-    strcpy(newpath, "/__ef0__");
-    strcat(newpath, newname);
+    snprintf(newpath, sizeof(newpath), "/__ef0__%s", newname);
 
     // Forward Call
     return ms_funcs.IoRename(arg, oldpath, newpath);

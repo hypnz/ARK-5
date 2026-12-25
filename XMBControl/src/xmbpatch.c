@@ -21,6 +21,7 @@
 */
 
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <stddef.h>
 #include <pspsdk.h>
@@ -523,8 +524,7 @@ char* getLastGameForPluginFormatted(){
 
 void exec_custom_launcher() {
     char menupath[ARK_PATH_SIZE];
-    strcpy(menupath, ark_config.arkpath);
-    strcat(menupath, VBOOT_PBP);
+    snprintf(menupath, sizeof(menupath), "%s%s", ark_config.arkpath, VBOOT_PBP);
 
     SceIoStat stat; int res = sceIoGetstat(menupath, &stat);
     if (res >= 0){
@@ -633,10 +633,8 @@ void reset_ark_settings(){
 
     char arkMenuPath[ARK_PATH_SIZE];
     char arkSettingsPath[ARK_PATH_SIZE];
-    strcpy(arkMenuPath, ark_config.arkpath);
-    strcpy(arkSettingsPath, ark_config.arkpath);
-    strcat(arkMenuPath, MENU_SETTINGS);
-    strcat(arkSettingsPath, ARK_SETTINGS);
+    snprintf(arkMenuPath, sizeof(arkMenuPath), "%s%s", ark_config.arkpath, MENU_SETTINGS);
+    snprintf(arkSettingsPath, sizeof(arkSettingsPath), "%s%s", ark_config.arkpath, ARK_SETTINGS);
     
     int settings_file = sceIoOpen(arkSettingsPath, PSP_O_CREAT | PSP_O_WRONLY, 0777);
     if (settings_file < 0) settings_file = sceIoOpen(ARK_SETTINGS_FLASH, PSP_O_WRONLY, 0777);
@@ -864,19 +862,17 @@ int LoadTextLanguage(int new_id)
         char file[64];
         char pkgpath[ARK_PATH_SIZE];
    
-        sprintf(file, "lang_%s.json", languages[id]);
+        snprintf(file, sizeof(file), "lang_%s.json", languages[id]);
 
-        strcpy(pkgpath, ark_config.arkpath);
-        strcat(pkgpath, file);
+        snprintf(pkgpath, sizeof(pkgpath), "%s%s", ark_config.arkpath, file);
 
         fd = sceIoOpen(pkgpath, PSP_O_RDONLY, 0);
-        
+
         if (fd >= 0){
             size = sceIoLseek32(fd, 0, PSP_SEEK_END);
         }
         else {
-            strcpy(pkgpath, ark_config.arkpath);
-            strcat(pkgpath, "LANG.ARK");
+            snprintf(pkgpath, sizeof(pkgpath), "%s%s", ark_config.arkpath, "LANG.ARK");
             offset = findPkgOffset(file, &size, pkgpath);
             if (!offset && !size)
                 pkgpath[0] = 0;
@@ -927,8 +923,11 @@ int LoadTextLanguage(int new_id)
         char* start = strchr(sep, '"');
         if (!start) continue;
 
-        char* translated = malloc(strlen(start+1)+1);
-        strcpy(translated, start+1);
+        int translated_len = strlen(start+1)+1;
+        char* translated = malloc(translated_len);
+        if (!translated) continue;
+        strncpy(translated, start+1, translated_len);
+        translated[translated_len-1] = '\0';
 
         char* ending = strrchr(translated, '"');
         if (ending) *ending = 0;
@@ -1003,8 +1002,7 @@ int AddVshItemPatched(void *a0, int topitem, SceVshItem *item)
 
         // Add Custom Launcher (if found)
         char launcher_path[ARK_PATH_SIZE];
-        strcpy(launcher_path, ark_config.arkpath);
-        strcat(launcher_path, VBOOT_PBP);
+        snprintf(launcher_path, sizeof(launcher_path), "%s%s", ark_config.arkpath, VBOOT_PBP);
         ebootFound = sceIoGetstat(launcher_path, &stat);
         if (ebootFound >= 0){
             new_item3 = addCustomVshItem(83, "xmbmsgtop_custom_launcher", sysconf_custom_launcher_arg, (cur_icon)?item:(SceVshItem*)information_board_item);
@@ -1358,10 +1356,10 @@ wchar_t *scePafGetTextPatched(void *a0, char *name)
                 Plugin* plugin = (Plugin*)(plugins.table[i]);
                 char plugin_path[128];
                 if (strchr(plugin->path, ':') == NULL){
-                    sprintf(plugin_path, "<%s> %s, %s", plugins_paths[plugin->place], plugin->runlevel, plugin->path);
+                    snprintf(plugin_path, sizeof(plugin_path), "<%s> %s, %s", plugins_paths[plugin->place], plugin->runlevel, plugin->path);
                 }
                 else{
-                    sprintf(plugin_path, "%s, %s", plugin->runlevel, plugin->path);
+                    snprintf(plugin_path, sizeof(plugin_path), "%s, %s", plugin->runlevel, plugin->path);
                 }
                 utf8_to_unicode((wchar_t *)user_buffer, plugin_path);
         		return (wchar_t *)user_buffer;

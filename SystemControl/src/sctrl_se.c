@@ -159,7 +159,8 @@ void sctrlSESetUmdFile(const char * file)
 
 void sctrlSESetUmdFileEx(const char *umd, char *input)
 {
-    strcpy(input, rebootex_config.iso_path);
+    strncpy(input, rebootex_config.iso_path, REBOOTEX_CONFIG_ISO_PATH_MAXSIZE - 1);
+    input[REBOOTEX_CONFIG_ISO_PATH_MAXSIZE - 1] = '\0';
     sctrlSESetUmdFile(umd);
 }
 

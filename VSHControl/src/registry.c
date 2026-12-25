@@ -44,7 +44,8 @@ int vctrlGetRegistryValue(const char *dir, const char *name, u32 *val)
     reg.namelen = strlen("/system");
     reg.unk2 = 1;
     reg.unk3 = 1;
-    strcpy(reg.name, "/system");
+    strncpy(reg.name, "/system", sizeof(reg.name) - 1);
+    reg.name[sizeof(reg.name) - 1] = '\0';
     if(sceRegOpenRegistry(&reg, 2, &h) == 0)
     {
         REGHANDLE hd;
@@ -83,7 +84,8 @@ int vctrlSetRegistryValue(const char *dir, const char *name, u32 val)
     reg.namelen = strlen("/system");
     reg.unk2 = 1;
     reg.unk3 = 1;
-    strcpy(reg.name, "/system");
+    strncpy(reg.name, "/system", sizeof(reg.name) - 1);
+    reg.name[sizeof(reg.name) - 1] = '\0';
     if(sceRegOpenRegistry(&reg, 2, &h) == 0)
     {
         REGHANDLE hd;

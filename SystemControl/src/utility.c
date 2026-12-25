@@ -1,4 +1,5 @@
 #include <string.h>
+#include <stdio.h>
 #include <pspsdk.h>
 #include <psploadexec.h>
 #include <psploadexec_kernel.h>
@@ -56,30 +57,29 @@ static int findModulePath(CustomUtilityModule* module, char* path){
     // try in init path
     char* initpath = sceKernelInitFileName();
     if (initpath){
-        strcpy(path, initpath);
+        strncpy(path, initpath, ARK_PATH_SIZE - 1);
+        path[ARK_PATH_SIZE - 1] = '\0';
         char* fname = strrchr(path, '/');
         if (fname){
-            strcpy(fname+1, libname);
+            strncpy(fname+1, libname, ARK_PATH_SIZE - (fname+1 - path) - 1);
+            path[ARK_PATH_SIZE - 1] = '\0';
 
             if (sceIoGetstat(path, &stat) >= 0) return 0; // found
         }
     }
 
     // try in libs path
-    strcpy(path, "ms0:/PSP/LIBS/");
-    strcat(path, libname);
+    snprintf(path, ARK_PATH_SIZE, "ms0:/PSP/LIBS/%s", libname);
 
     if (sceIoGetstat(path, &stat) >= 0) return 0; // found
-    
+
     // try in ark path
-    strcpy(path, ark_config.arkpath);
-    strcat(path, module->prxname);
+    snprintf(path, ARK_PATH_SIZE, "%s%s", ark_config.arkpath, module->prxname);
 
     if (sceIoGetstat(path, &stat) >= 0) return 0; // found
 
     // try in flash0
-    strcpy(path, "flash0:/kd/");
-    strcat(path, libname);
+    snprintf(path, ARK_PATH_SIZE, "flash0:/kd/%s", libname);
 
     return sceIoGetstat(path, &stat);
 }

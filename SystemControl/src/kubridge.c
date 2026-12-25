@@ -108,8 +108,13 @@ int kuKernelInitFileName(char * initfilename)
     // Forward Call
     char * string = sceKernelInitFileName();
     
-    // Copy String
-    strcpy(initfilename, string);
+    // Copy String (bounded to prevent overflow)
+    if (string != NULL) {
+        strncpy(initfilename, string, 259);
+        initfilename[259] = '\0';
+    } else {
+        initfilename[0] = '\0';
+    }
     
     // Restore Permission Level
     pspSdkSetK1(k1);

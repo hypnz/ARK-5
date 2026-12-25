@@ -191,7 +191,7 @@ int myIoMkdir(const char *dir, SceMode mode)
         for(i=0; i<NELEMS(g_cfw_dirs); ++i) {
             char path[64];
             get_device_name(path, sizeof(path), dir);
-            strcat(path, g_cfw_dirs[i]);
+            strncat(path, g_cfw_dirs[i], sizeof(path) - strlen(path) - 1);
             sceIoMkdir(path, mode);
         }
         pspSdkSetK1(k1);
@@ -246,9 +246,9 @@ static void patch_sysconf_plugin_module(SceModule *mod)
                     model[0]='v'; model[1]='P'; model[2]='S'; model[3]='P'; model[4]=0;
                 }
                 else{
-                    sprintf(model, "%02dg", (int)psp_model+1);
+                    snprintf(model, sizeof(model), "%02dg", (int)psp_model+1);
                 }
-                sprintf(str, " [ Model: %s ] ", model);
+                snprintf(str, sizeof(str), " [ Model: %s ] ", model);
                 ascii2utf16((char*)addr, str);
                 break;
             }
@@ -268,7 +268,7 @@ static void patch_sysconf_plugin_module(SceModule *mod)
     static void* p = NULL;
     if (!p) p = user_malloc(50);
     
-    sprintf(str, "%d.%d%d%s ARK-%d %s", (int)major, (int)minor, (int)micro, tool, sctrlSEGetVersion(), ark_config->exploit_id);
+    snprintf(str, sizeof(str), "%d.%d%d%s ARK-%d %s", (int)major, (int)minor, (int)micro, tool, sctrlSEGetVersion(), ark_config->exploit_id);
     ascii2utf16(p, str);
     
     _sw(0x3C020000 | ((u32)(p) >> 16), a); // lui $v0, 
@@ -548,8 +548,10 @@ static void hook_iso_io(void)
 int (* do_open)(const char *path, int flags, SceMode mode, int async, int retAddr, int oldK1);
 int do_open_hook(const char *path, int flags, SceMode mode, int async, int retAddr, int oldK1)
 {
-	if (flags & 0x40000000)
-		strcpy(g_npdrm_file, path);
+	if (flags & 0x40000000) {
+		strncpy(g_npdrm_file, path, sizeof(g_npdrm_file));
+		g_npdrm_file[sizeof(g_npdrm_file)-1] = '\0';
+	}
 
 	return do_open(path, flags, mode, async, retAddr, oldK1);
 }

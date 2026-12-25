@@ -226,7 +226,7 @@ void processSettings(){
 
     // check launcher mode
     if (se_config->launcher_mode){
-        strcpy(ark_config->launcher, VBOOT_PBP); // set CFW in launcher mode
+        strncpy(ark_config->launcher, VBOOT_PBP, sizeof(ark_config->launcher)); ark_config->launcher[sizeof(ark_config->launcher)-1] = '\0'; // set CFW in launcher mode
     }
     else{
         ark_config->launcher[0] = 0; // disable launcher mode

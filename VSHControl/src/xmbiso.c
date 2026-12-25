@@ -57,7 +57,7 @@ static const char *game_list[] = {
 static void ApplyNamePatch(SceIoDirent *dir, char *patch)
 {
     if (dir->d_name[0] != '.') {
-        strcat(dir->d_name, patch);
+        strncat(dir->d_name, patch, sizeof(dir->d_name) - strlen(dir->d_name) - 1);
     }
 }
 
@@ -66,14 +66,14 @@ void Fix150Path(const char *file)
     char str[256];
 
     if (strstr(file, "ms0:/PSP/GAME/") == file) {
-        strcpy(str, (char *)file);
+        strncpy(str, (char *)file, sizeof(str)); str[sizeof(str)-1] = '\0';
 
         char *p = strstr(str, GAME150_PATCH);
         
         if (p) {
-        	strcpy((char *)file+13, "150/");
-        	strncpy((char *)file+17, str+14, p-(str+14));
-        	strcpy((char *)file+17+(p-(str+14)), p+5);		
+        	memcpy((char *)file+13, "150/", 4);
+        	memcpy((char *)file+17, str+14, p-(str+14));
+        	strncpy((char *)file+17+(p-(str+14)), p+5, 256-17-(int)(p-(str+14)));
         }
     }
 }
@@ -85,21 +85,19 @@ static int CorruptIconPatch(char *name)
 
     // Hide ARK launchers
     if (strcasecmp(name, "SCPS10084") == 0 || strcasecmp(name, "NPUZ01234") == 0){
-        strcpy(name, "__SCE"); // hide icon
+        memcpy(name, "__SCE", 6); // hide icon (5 chars + null)
         return 1;
     }
 
     for (int i=0; i<NELEMS(game_list); i++){
 
         const char *hidden_path = game_list[i];
-        strcpy(path, hidden_path);
-        strcat(path, name);
-        strcat(path, "%/EBOOT.PBP");
+        snprintf(path, sizeof(path), "%s%s%%/EBOOT.PBP", hidden_path, name);
 
         memset(&stat, 0, sizeof(stat));
         if (sceIoGetstat(path, &stat) >= 0)
         {
-            strcpy(name, "__SCE"); // hide icon
+            memcpy(name, "__SCE", 6); // hide icon (5 chars + null)
             return 1;
         }
     }
@@ -117,14 +115,14 @@ static int HideDlc(char *name) {
         static char* dlc_files[] = {"PARAM.PBP", "PBOOT.PBP", "DOCUMENT.DAT"};
 
         for (int j=0; j<NELEMS(dlc_files); j++){
-            sprintf(path, "%s%s/%s", hidden_path, name, dlc_files[j]);
+            snprintf(path, sizeof(path), "%s%s/%s", hidden_path, name, dlc_files[j]);
             memset(&stat, 0, sizeof(stat));
             if (sceIoGetstat(path, &stat) >= 0) {
-                sprintf(path, "%s%s/EBOOT.PBP", hidden_path, name);
+                snprintf(path, sizeof(path), "%s%s/EBOOT.PBP", hidden_path, name);
 
                 memset(&stat, 0, sizeof(stat));
                 if (sceIoGetstat(path, &stat) < 0) {
-                    strcpy(name, "__SCE"); // hide icon
+                    memcpy(name, "__SCE", 6); // hide icon (5 chars + null)
                     return 1;
                 }
             }
@@ -223,8 +221,7 @@ static inline int is_game_dir(const char *dirname)
     static const char* game_files[] = {"/EBOOT.PBP", "/PBOOT.PBP", "/PARAM.PBP"};
 
     for (int i=0; i<NELEMS(game_files); i++){
-        strcpy(path, dirname);
-        strcat(path, game_files[i]);
+        snprintf(path, sizeof(path), "%s%s", dirname, game_files[i]);
 
         if(0 == sceIoGetstat(path, &stat)) {
             return 0;
@@ -274,13 +271,13 @@ SceUID gamedopen(const char * dirname)
         int iso_dfd, ret;
         
         get_device_name(path, sizeof(path), dirname);
-        strcat(path, "/ISO");
+        strncat(path, "/ISO", sizeof(path) - strlen(path) - 1);
 
         p = strstr(dirname, "/PSP/GAME");
 
         if(p != NULL) {
             p += sizeof("/PSP/GAME") - 1;
-            strcat(path, p);
+            strncat(path, p, sizeof(path) - strlen(path) - 1);
         }
 
         k1 = pspSdkSetK1(0);
@@ -328,9 +325,9 @@ int gamedread(SceUID fd, SceIoDirent * dir)
             pspSdkSetK1(k1);
 
             if(fd == MAGIC_DFD_FOR_DELETE) {
-                strcpy(dir->d_name, "EBOOT.PBP");
+                strncpy(dir->d_name, "EBOOT.PBP", sizeof(dir->d_name)); dir->d_name[sizeof(dir->d_name)-1] = '\0';
             } else {
-                strcpy(dir->d_name, "_EBOOT.PBP");
+                strncpy(dir->d_name, "_EBOOT.PBP", sizeof(dir->d_name)); dir->d_name[sizeof(dir->d_name)-1] = '\0';
             }
 
             g_delete_eboot_injected = 1;
@@ -581,11 +578,10 @@ void recursiveFolderDelete(char* path){
             };
             
             //build new file path
-            strcpy(new_path, path);
-            strcat(new_path, entry.d_name);
+            snprintf(new_path, sizeof(new_path), "%s%s", path, entry.d_name);
 
             if (FIO_SO_ISDIR(entry.d_stat.st_attr)){
-                strcat(new_path, "/");
+                strncat(new_path, "/", sizeof(new_path) - strlen(new_path) - 1);
                 recursiveFolderDelete(new_path);
             }
             else{
@@ -608,7 +604,7 @@ int gamermdir(const char * path)
     Fix150Path(path);
    
     if(0 == strcmp(path, g_temp_delete_dir)) {
-        strcat(g_iso_dir, "/EBOOT.PBP");
+        strncat(g_iso_dir, "/EBOOT.PBP", sizeof(g_iso_dir) - strlen(g_iso_dir) - 1);
 
         u32 k1 = pspSdkSetK1(0);
         result = vpbp_remove(g_iso_dir);
@@ -658,7 +654,7 @@ int homebrewloadexec(char * file, struct SceKernelLoadExecVSHParam * param)
     // fix 1.50 homebrew
     char *perc = strchr(param->argp, '%');
     if (perc) {
-        strcpy(perc, perc + 1);
+        memmove(perc, perc + 1, strlen(perc + 1) + 1);
         file = param->argp;
     }
 
@@ -729,7 +725,8 @@ int gamerename(const char *oldname, const char *newfile)
     if (perc && strstr(newfile, "_DEL_")){
         memset(game150_delete, 0, sizeof(game150_delete));
         strncpy(game150_delete, oldname, perc-oldname);
-        strcat(game150_delete, "/");
+        game150_delete[perc-oldname] = '\0';
+        strncat(game150_delete, "/", sizeof(game150_delete) - strlen(game150_delete) - 1);
     }
 
     return sceIoRename(oldname, newfile);

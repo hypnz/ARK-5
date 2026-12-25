@@ -251,12 +251,11 @@ void loadSettings(){
     clear_list(&custom_config, &list_cleaner);
 
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    strcat(path, ARK_SETTINGS);
+    snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, ARK_SETTINGS);
     SceUID check = sceIoOpen(path, PSP_O_RDONLY, 0);
     if(check < 0) {
-        memset(path, 0, sizeof(path));
-        strcpy(path, ARK_SETTINGS_FLASH);
+        strncpy(path, ARK_SETTINGS_FLASH, sizeof(path));
+        path[sizeof(path)-1] = '\0';
     }
     else {
         sceIoClose(check);
@@ -293,14 +292,14 @@ void loadSettings(){
 static void processSetting(int fd, char* line, char* name, int setting){
     switch (setting){
     default:
-    case DISABLED:            sprintf(line, "always, %s, off\n", name);  break;
-    case ALWAYS_ON:           sprintf(line, "always, %s, on\n", name);   break;
-    case GAME_ONLY:           sprintf(line, "game, %s, on\n", name);     break;
-    case UMD_ONLY:            sprintf(line, "umd, %s, on\n", name);      break;
-    case HOMEBREW_ONLY:       sprintf(line, "homebrew, %s, on\n", name); break;
-    case POPS_ONLY:           sprintf(line, "pops, %s, on\n", name);     break;
-    case VSH_ONLY:            sprintf(line, "vsh, %s, on\n", name);      break;
-    case LAUNCHER_ONLY:       sprintf(line, "launcher, %s, on\n", name); break;
+    case DISABLED:            snprintf(line, LINE_BUFFER_SIZE, "always, %s, off\n", name);  break;
+    case ALWAYS_ON:           snprintf(line, LINE_BUFFER_SIZE, "always, %s, on\n", name);   break;
+    case GAME_ONLY:           snprintf(line, LINE_BUFFER_SIZE, "game, %s, on\n", name);     break;
+    case UMD_ONLY:            snprintf(line, LINE_BUFFER_SIZE, "umd, %s, on\n", name);      break;
+    case HOMEBREW_ONLY:       snprintf(line, LINE_BUFFER_SIZE, "homebrew, %s, on\n", name); break;
+    case POPS_ONLY:           snprintf(line, LINE_BUFFER_SIZE, "pops, %s, on\n", name);     break;
+    case VSH_ONLY:            snprintf(line, LINE_BUFFER_SIZE, "vsh, %s, on\n", name);      break;
+    case LAUNCHER_ONLY:       snprintf(line, LINE_BUFFER_SIZE, "launcher, %s, on\n", name); break;
     }
     sceIoWrite(fd, line, strlen(line));
 }
@@ -325,14 +324,13 @@ static void saveClockSetting(int output, char* category, int opt){
 void saveSettings(){
 
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    strcat(path, ARK_SETTINGS);
+    snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, ARK_SETTINGS);
 
     int fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
 
     if (fd < 0){
-        memset(path, 0, sizeof(path));
-        strcpy(path, ARK_SETTINGS_FLASH);
+        strncpy(path, ARK_SETTINGS_FLASH, sizeof(path));
+        path[sizeof(path)-1] = '\0';
         fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     }
 
@@ -419,7 +417,7 @@ void saveSettings(){
     }
     if (config.vshregion > 0){
         char tmp[64];
-        sprintf(tmp, "fakeregion_%d", config.vshregion);
+        snprintf(tmp, sizeof(tmp), "fakeregion_%d", config.vshregion);
         processSetting(fd, line, tmp, VSH_ONLY);
     }
 

@@ -1,4 +1,5 @@
 #include <string.h>
+#include <stdio.h>
 #include <pspsdk.h>
 
 #include <systemctrl_ark.h>
@@ -94,8 +95,7 @@ static int myKernelLoadModule(char * fname, int flag, void * opt)
     int status = 0;
 
     // load spu module
-    strcpy(path, ark_config->arkpath);
-    strcat(path, PS1SPU_PRX);
+    snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, PS1SPU_PRX);
     result = sceKernelLoadModule(path, 0, NULL);
 
     if (result >= 0){
@@ -106,10 +106,9 @@ static int myKernelLoadModule(char * fname, int flag, void * opt)
         sctrlGetInitPARAM("DISC_ID", NULL, &n, g_DiscID);
         sceKernelStartModule(result, strlen(g_DiscID) + 1, g_DiscID, &status, NULL);
     }
-    
+
     // load pops module from ARK savedata path
-    strcpy(path, ark_config->arkpath);
-    strcat(path, "POPS.PRX");
+    snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, "POPS.PRX");
     result = sceKernelLoadModule(path, flag, opt);
 
     return result;

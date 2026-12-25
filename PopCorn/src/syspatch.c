@@ -135,7 +135,7 @@ void readCustomConfig(){
     char magic[12];
     char configname[256];
     char* ebootname = sceKernelInitFileName();
-    strcpy(configname, ebootname);
+    strncpy(configname, ebootname, sizeof(configname)); configname[sizeof(configname)-1] = '\0';
     memset(psiso_offsets, 0, sizeof(psiso_offsets));
 
     // open eboot.pbp and read header
@@ -168,7 +168,10 @@ void readCustomConfig(){
     char* slash = strrchr(configname, '/');
     if (!slash) return;
 
-    strcpy(slash+1, "CONFIG.BIN");
+    {
+        int remaining = sizeof(configname) - (int)(slash + 1 - configname);
+        strncpy(slash+1, "CONFIG.BIN", remaining); configname[sizeof(configname)-1] = '\0';
+    }
 
     fd = sceIoOpen(configname, PSP_O_RDONLY, 0777);
     if (fd < 0) return;
@@ -188,13 +191,16 @@ static int readKeysBin(unsigned char *key)
     int fd;
     char keysname[256];
     char* ebootname = sceKernelInitFileName();
-    strcpy(keysname, ebootname);
+    strncpy(keysname, ebootname, sizeof(keysname)); keysname[sizeof(keysname)-1] = '\0';
 
     // check if we have a keys.bin file alongside the eboot
     char* slash = strrchr(keysname, '/');
     if (!slash) return 1;
 
-    strcpy(slash+1, "KEYS.BIN");
+    {
+        int remaining = sizeof(keysname) - (int)(slash + 1 - keysname);
+        strncpy(slash+1, "KEYS.BIN", remaining); keysname[sizeof(keysname)-1] = '\0';
+    }
 
     fd = sceIoOpen(keysname, PSP_O_RDONLY, 0777);
     if (fd < 0) return 1;
@@ -441,7 +447,7 @@ static int myIoRead(int fd, unsigned char *buf, int size)
     {
         size = 152;
         memset(buf, 0, size);
-        strcpy((char*)(buf+0x10), PGD_ID);
+        strncpy((char*)(buf+0x10), PGD_ID, size - 0x10); ((char*)buf)[size-1] = '\0';
         ret = size;
         goto exit;
     } else if (fd == ACT_DAT_FD)
@@ -717,7 +723,7 @@ static int _scePspNpDrm_driver_9A34AC9F(unsigned char *rif)
 static int (*_getRifPath)(const char *name, char *path) = NULL;
 static int getRifPatch(char *name, char *path)
 {
-    strcpy(name, PGD_ID);
+    memcpy(name, PGD_ID, sizeof(PGD_ID)); // known constant size (37 bytes)
 
     return _getRifPath(name, path);
 }

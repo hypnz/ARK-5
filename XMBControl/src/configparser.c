@@ -159,8 +159,11 @@ void ProcessConfigFile(char* path, int (process_line)(char*, char*, char*), void
             while ((nread=readLine((char*)buf+total_read, line))>0)
             {
                 total_read += nread;
-                char* dupline = malloc(strlen(line)+1);
-                strcpy(dupline, line);
+                size_t linelen = strlen(line);
+                char* dupline = malloc(linelen + 1);
+                if (dupline) {
+                    memcpy(dupline, line, linelen + 1);
+                }
                 // Process Line
                 if (processLine(strtrim(line), process_line)){
                     free(dupline);

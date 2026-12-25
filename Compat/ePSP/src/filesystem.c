@@ -169,7 +169,7 @@ void patchFileManagerImports(SceModule * mod)
 }
 
 __attribute__((noinline)) int BuildMsPathChangeFsNum(PspIoDrvFileArg *arg, const char *name, char *ms_path) {
-    sprintf(ms_path, "/flash/%d%s", (int)arg->fs_num, name);
+    snprintf(ms_path, 128, "/flash/%d%s", (int)arg->fs_num, name);
     int fs_num = arg->fs_num;
     arg->fs_num = 0;
     return fs_num;
@@ -356,14 +356,15 @@ int sceIoDopenHook(const char * dirname)
             // Save Descriptor
             item->fd = result;
 
-            item->path = (char*)oe_malloc(strlen(dirname) + 1);
+            int dirname_len = strlen(dirname) + 1;
+            item->path = (char*)oe_malloc(dirname_len);
 
             if (item->path == NULL) {
                 oe_free(item);
                 return result;
             }
 
-            strcpy(item->path, dirname);
+            strncpy(item->path, dirname, dirname_len); item->path[dirname_len-1] = '\0';
 
             {
                 int len = strlen(item->path);

@@ -95,7 +95,8 @@ int (* init_eboot)(const char *eboot, u32 a1) = (void *)NULL;
 int init_eboot_hook(const char *eboot, u32 a1)
 {
 	if ((licensed_eboot = is_licensed_eboot(eboot))) {
-		strcpy(ebootpath, eboot);
+		strncpy(ebootpath, eboot, sizeof(ebootpath) - 1);
+		ebootpath[sizeof(ebootpath) - 1] = '\0';
 		patch_drm();
 	}
 

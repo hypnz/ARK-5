@@ -272,7 +272,7 @@ int ARKVitaPopsOnModuleStart(SceModule * mod){
             u32 n = sizeof(gameid);
             memset(gameid, 0, n);
             sctrlGetInitPARAM("DISC_ID", NULL, &n, gameid);
-            sprintf(config, "ms0:/__popsconfig__/%s/%s", gameid, path+5);
+            snprintf(config, sizeof(config), "ms0:/__popsconfig__/%s/%s", gameid, path+5);
             sceIoOpen(config, 0, 0);
         }
         goto flush;

@@ -37,8 +37,7 @@ char server[64];
 
 void load_server_file(){
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config->arkpath);
-    strcat(path, "UPDATER.TXT");
+    snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, "UPDATER.TXT");
 
     memset(server, 0, sizeof(server));
     
@@ -106,7 +105,7 @@ void patch_SceUpdateDL_Library(SceModule* mod)
     for (u32 addr = text_addr; addr<top_addr; addr++){
         if (strcmp((char*)addr, "http://") == 0){
         	memset((char*)addr, 0, 84);
-        	sprintf((char*)addr, "%s/psp-updatelist.txt?", server);
+        	snprintf((char*)addr, 84, "%s/psp-updatelist.txt?", server);
         	break;
         }
     }

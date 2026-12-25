@@ -16,6 +16,7 @@
  */
 
 #include <string.h>
+#include <stdio.h>
 #include <strings.h>
 #include <stdlib.h>
 #include <pspinit.h>
@@ -253,11 +254,11 @@ static void processLine(
     {
         char full_path[256];
         if (parent && strchr(path, ':') == NULL){ // relative path
-            strcpy(full_path, parent);
-            strcat(full_path, path);
+            snprintf(full_path, sizeof(full_path), "%s%s", parent, path);
         }
         else{ // already full path
-            strcpy(full_path, path);
+            strncpy(full_path, path, sizeof(full_path) - 1);
+            full_path[sizeof(full_path) - 1] = '\0';
         }
         // Enabled Plugin
         if(booleanOn(enabled))

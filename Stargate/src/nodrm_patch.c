@@ -409,7 +409,7 @@ int myIoOpen(const char * file, int flag, int mode)
     if(is_encrypted_flag(flag))
     {
         // Save file name
-        strcpy(g_file_path, file);
+        strncpy(g_file_path, file, sizeof(g_file_path)); g_file_path[sizeof(g_file_path)-1] = '\0';
 
         // Open File in Binary Mode
         fd = sceIoOpen(file, PSP_O_RDONLY, mode);
@@ -461,7 +461,7 @@ int myIoOpenAsync(const char * file, int flag, int mode)
     if(is_encrypted_flag(flag))
     {
         // Save the file
-        strcpy(g_file_path, file);
+        strncpy(g_file_path, file, sizeof(g_file_path)); g_file_path[sizeof(g_file_path)-1] = '\0';
 
         // Open File in Binary Mode
         fd = sceIoOpen(file, PSP_O_RDONLY, mode);

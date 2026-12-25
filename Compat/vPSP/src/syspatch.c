@@ -18,6 +18,7 @@
 
 
 #include <string.h>
+#include <stdio.h>
 #include <pspsdk.h>
 #include <pspsysmem_kernel.h>
 #include <psputilsforkernel.h>
@@ -69,8 +70,7 @@ int flashLoadPatch(int cmd)
 
         // Load FLASH0.ARK
         char archive[ARK_PATH_SIZE];
-        strcpy(archive, ark_config->arkpath);
-        strcat(archive, FLASH0_ARK);
+        snprintf(archive, sizeof(archive), "%s%s", ark_config->arkpath, FLASH0_ARK);
 
         int fd = sceIoOpen(archive, PSP_O_RDONLY, 0777);
         if (fd >= 0){

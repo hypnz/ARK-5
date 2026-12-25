@@ -43,7 +43,8 @@ int (* customStartModule)(int modid, SceSize argsize, void * argp, int * modstat
 
 static void checkArkPath(){
     if (strcmp(ark_config.arkpath, SEPLUGINS_MS0) == 0){ // attempt revert to default path 
-        strcpy(ark_config.arkpath, DEFAULT_ARK_PATH_GO);
+        strncpy(ark_config.arkpath, DEFAULT_ARK_PATH_GO, sizeof(ark_config.arkpath) - 1);
+        ark_config.arkpath[sizeof(ark_config.arkpath) - 1] = '\0';
     }
     int res = sceIoDopen(ark_config.arkpath);
     if (res < 0){
@@ -59,7 +60,8 @@ static void checkArkPath(){
             return;
         }
         // no ARK install folder, default to SEPLUGINS
-        strcpy(ark_config.arkpath, SEPLUGINS_MS0);
+        strncpy(ark_config.arkpath, SEPLUGINS_MS0, sizeof(ark_config.arkpath) - 1);
+        ark_config.arkpath[sizeof(ark_config.arkpath) - 1] = '\0';
         sceIoMkdir(SEPLUGINS_MS0, 0777);
     }
     else{

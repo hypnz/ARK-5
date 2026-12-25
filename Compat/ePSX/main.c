@@ -28,7 +28,8 @@ static void processArkConfig(){
         ark_config->exec_mode = PSV_POPS; // assume running on PS Vita Pops
     }
     if (ark_config->launcher[0] == '\0'){
-        strcpy(ark_config->launcher, ARK_XMENU);
+        strncpy(ark_config->launcher, ARK_XMENU, sizeof(ark_config->launcher));
+        ark_config->launcher[sizeof(ark_config->launcher)-1] = '\0';
     }
 }
 

@@ -90,21 +90,21 @@ int stargateStartModuleHandler(int modid, SceSize argsize, void * argp, int * mo
     SceLibraryStubTable * import = sctrlFindImportLib(mod, "Kernel_LibrarZ");
     if(import != NULL)
     {
-        strcpy((char *)import->libname, "Kernel_Library");
+        memcpy((char *)import->libname, "Kernel_Library", 15); // 14 chars + null
     }
-    
+
     // Fix Prometheus Patch #2
     import = sctrlFindImportLib(mod, "Kernel_Librar0");
     if(import != NULL)
     {
-        strcpy((char* )import->libname, "Kernel_Library");
+        memcpy((char *)import->libname, "Kernel_Library", 15); // 14 chars + null
     }
-    
+
     // Fix Prometheus Patch #3
     import = sctrlFindImportLib(mod, "sceUtilitO");
     if(import != NULL)
     {
-        strcpy((char*)import->libname, "sceUtility");
+        memcpy((char *)import->libname, "sceUtility", 11); // 10 chars + null
     }
     
     // forward to previous or default StartModule

@@ -96,7 +96,7 @@ int module_start(SceSize args, void* argp)
     // To avoid ISO mode That's used in homebrews in the next reboot
     char* umdfile = sctrlSEGetUmdFile();
     has_umd_iso = (umdfile[0] != 0 && sctrlSEGetBootConfFileIndex() == BOOT_MODE_VSHUMD);
-    if (has_umd_iso) strcpy(mounted_iso, umdfile);
+    if (has_umd_iso) { strncpy(mounted_iso, umdfile, sizeof(mounted_iso)); mounted_iso[sizeof(mounted_iso)-1] = '\0'; }
     sctrlSESetUmdFile("");
     sctrlSESetBootConfFileIndex(MODE_UMD);
 

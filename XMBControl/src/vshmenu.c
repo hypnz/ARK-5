@@ -67,7 +67,7 @@ void patchVshClock(u32 addr){
         }
     }
 
-    sprintf(info_string, "\n\n\n\n"
+    snprintf(info_string, sizeof(info_string), "\n\n\n\n"
         "Firmware: %d.%d%d ARK %d.%d.%d\n"
         "TimeStamp: %s %s\n"
         "Console: %s (%02dg)\n"

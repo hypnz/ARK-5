@@ -213,7 +213,13 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
             if (sceKernelInitKeyConfig() != PSP_INIT_KEYCONFIG_VSH && !sctrlArkIsLauncher()){
                 rebootex_config.last_played.apitype = sceKernelInitApitype();
                 memcpy(rebootex_config.last_played.game_id, rebootex_config.game_id, 10);
-                strcpy(rebootex_config.last_played.path, sceKernelInitFileName());
+                {
+                    const char *initfn = sceKernelInitFileName();
+                    if (initfn) {
+                        strncpy(rebootex_config.last_played.path, initfn, REBOOTEX_CONFIG_ISO_PATH_MAXSIZE - 1);
+                        rebootex_config.last_played.path[REBOOTEX_CONFIG_ISO_PATH_MAXSIZE - 1] = '\0';
+                    }
+                }
             }
 
             // extend utility modules

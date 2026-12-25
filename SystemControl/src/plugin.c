@@ -16,6 +16,7 @@
  */
 
 #include <string.h>
+#include <stdio.h>
 #include <strings.h>
 #include <stdlib.h>
 #include <pspinit.h>
@@ -63,15 +64,19 @@ static void addPlugin(const char* path){
         if (strcasecmp(cmp1, cmp2) == 0)
             return; // plugin already added
     }
-    if (plugins->count < MAX_PLUGINS)
-        strcpy(plugins->paths[plugins->count++], path);
+    if (plugins->count < MAX_PLUGINS) {
+        strncpy(plugins->paths[plugins->count], path, MAX_PLUGIN_PATH - 1);
+        plugins->paths[plugins->count][MAX_PLUGIN_PATH - 1] = '\0';
+        plugins->count++;
+    }
 }
 
 static void removePlugin(const char* path){
     for (int i=0; i<plugins->count; i++){
         if (strcasecmp(plugins->paths[i], path) == 0){
             if (--plugins->count > i){
-                strcpy(plugins->paths[i], plugins->paths[plugins->count]);
+                strncpy(plugins->paths[i], plugins->paths[plugins->count], MAX_PLUGIN_PATH - 1);
+                plugins->paths[i][MAX_PLUGIN_PATH - 1] = '\0';
             }
             break;
         }
@@ -115,8 +120,7 @@ void loadPlugins(){
     
     // Open Plugin Config from ARK's installation folder
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    strcat(path, PLUGINS_FILE);
+    snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, PLUGINS_FILE);
     processConfigFile(ark_config.arkpath, path, addPlugin, removePlugin);
     
     // Open Plugin Config from SEPLUGINS

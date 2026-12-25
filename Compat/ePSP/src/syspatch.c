@@ -1,4 +1,5 @@
 #include <string.h>
+#include <stdio.h>
 #include <pspsdk.h>
 #include <pspsysmem_kernel.h>
 #include <psputilsforkernel.h>
@@ -216,8 +217,7 @@ int StartModuleHandler(int modid, SceSize argsize, void * argp, int * modstatus,
     for (int i=0; i < sizeof(pops_files)/sizeof(pops_files[0]); i++){
         if (strcmp(mod->modname, pops_files[i].name) == 0){
             char path[ARK_PATH_SIZE];
-            strcpy(path, ark_config->arkpath);
-            strcat(path, pops_files[i].path);
+            snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, pops_files[i].path);
             SceIoStat stat;
             int res = sceIoGetstat(path, &stat);
             if (res>=0){

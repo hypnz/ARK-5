@@ -178,15 +178,15 @@ SceUID videoIoOpen(const char* file, u32 flags, u32 mode){
 
     if (res < 0){ // failed, retry with ISO
         int k1 = pspSdkSetK1(0);
-        char isopath[255]; strcpy(isopath, isovideo_dir);
+        char isopath[255]; strncpy(isopath, isovideo_dir, sizeof(isopath)); isopath[sizeof(isopath)-1] = '\0';
         isopath[0] = file[0]; isopath[1] = file[1]; // adjust device (psp go)
         char* filename = strrchr(file, '/');
         if (filename){ // filename found
-            strcat(isopath, filename); // redirect to /ISO/VIDEO/
+            strncat(isopath, filename, sizeof(isopath) - strlen(isopath) - 1); // redirect to /ISO/VIDEO/
             char* ext = strstr(isopath, ".mp4");
             if (ext){ // .mp4 extension found
                 SceIoStat stat;
-                strcpy(ext, ".iso"); // replace .mp4 with .iso
+                memcpy(ext, ".iso", 5); // replace .mp4 with .iso (4 chars + null)
                 if (sceIoGetstat(isopath, &stat)>=0){ // ISO file exists
                     res = FAKE_UID_XMB_VIDEO_ISO; // adjust error value with fake uid
                     file_pos = 0; // reset file position
@@ -230,14 +230,14 @@ int videoIoGetstat(const char* path, SceIoStat* stat){
 
     if (res < 0){ // failed, retry
         int k1 = pspSdkSetK1(0);
-        char isopath[255]; strcpy(isopath, isovideo_dir); // retry with /ISO/VIDEO/
+        char isopath[255]; strncpy(isopath, isovideo_dir, sizeof(isopath)); isopath[sizeof(isopath)-1] = '\0'; // retry with /ISO/VIDEO/
         isopath[0] = path[0]; isopath[1] = path[1]; // adjust device (psp go)
         char* filename = strrchr(path, '/');
         if (filename){ // file name found
-            strcat(isopath, filename);
+            strncat(isopath, filename, sizeof(isopath) - strlen(isopath) - 1);
             char* ext = strstr(isopath, ".mp4");
             if (ext){ // .mp4 extension found
-                strcpy(ext, ".iso"); // retry with .iso
+                memcpy(ext, ".iso", 5); // retry with .iso (4 chars + null)
                 res = sceIoGetstat(isopath, stat);
                 if (res>=0){ // ISO file found
                     getIconStatFromISO(isopath); // get size of ISO's icon0.png
@@ -291,13 +291,13 @@ int videoIoDread(SceUID fd, SceIoDirent *dir){
         res = sceIoDread(isovideo_fd, dir); // continue reading items from /ISO/VIDEO/
         if (res>0 && dir->d_name[0] != '.'){ // got valid item
             char* ext = strrchr(dir->d_name, '.');
-            if (ext) strcpy(ext, ".mp4"); // replace extension with .mp4
+            if (ext) memcpy(ext, ".mp4", 5); // replace extension with .mp4 (4 chars + null)
             if (dir->d_private){ // adjust private dirent data
                 SceIoFatDirentPrivate *pri_dirent = dir->d_private;
                 ext = strrchr(pri_dirent->l_name, '.'); // long file name
-                if (ext) strcpy(ext, ".mp4"); // change extension to .mp4
+                if (ext) memcpy(ext, ".mp4", 5); // change extension to .mp4 (4 chars + null)
                 ext = strrchr(pri_dirent->s_name, '.'); // short file name
-                if (ext) strcpy(ext, ".MP4"); // change extension to .MP4
+                if (ext) memcpy(ext, ".MP4", 5); // change extension to .MP4 (4 chars + null)
             }
         }
         pspSdkSetK1(k1);
@@ -359,13 +359,13 @@ int videoRemove(const char * file){
         char path[256];
         // redirect file to /ISO/VIDEO/ folder
         isovideo_dir[0] = file[0]; isovideo_dir[1] = file[1]; // redirect device (psp go)
-        strcpy(path, isovideo_dir);
+        strncpy(path, isovideo_dir, sizeof(path)); path[sizeof(path)-1] = '\0';
         filename = strrchr(file, '/'); // find file name
-        if (filename) strcat(path, filename);
+        if (filename) strncat(path, filename, sizeof(path) - strlen(path) - 1);
         // find .mp4 extension
         filename = strstr(path, ".mp4");
         // replace with .iso
-        if (filename) strcpy(filename, ".iso");
+        if (filename) memcpy(filename, ".iso", 5); // 4 chars + null
         // retry sceIoRemove
         res = sceIoRemove(path);
         pspSdkSetK1(k1);

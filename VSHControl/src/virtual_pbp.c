@@ -907,7 +907,7 @@ int has_update_file(const char* isopath, char* update_file){
     static char* devs[] = {"ms0:", "ef0:"};
 
     for (int i=0; i<2; i++){
-        sprintf(update_file, "%s/PSP/GAME/%s/PBOOT.PBP", devs[i], game_id);
+        snprintf(update_file, 256, "%s/PSP/GAME/%s/PBOOT.PBP", devs[i], game_id);
         SceIoStat stat;
         int res = sceIoGetstat(update_file, &stat);
         if (res >= 0){
@@ -966,7 +966,10 @@ void vpbp_fixisopath(char* path){
     *tmp = 0;
     
     tmp = strrchr(path, '/');
-    sprintf(tmp+1, "%s/%s", game_id, filename);
+    {
+        int remaining = 256 - (int)(tmp + 1 - path); // conservative max path size
+        if (remaining > 0) snprintf(tmp+1, remaining, "%s/%s", game_id, filename);
+    }
 }
 
 int vpbp_loadexec(char * file, struct SceKernelLoadExecVSHParam * param)
@@ -1090,7 +1093,7 @@ static int add_fake_dirent(SceIoDirent *dir, int vpbp_idx)
     VirtualPBP *vpbp;
 
     vpbp = &g_vpbps[vpbp_idx];
-    sprintf(dir->d_name, "%s%08X", ISO_ID, vpbp_idx);
+    snprintf(dir->d_name, sizeof(dir->d_name), "%s%08X", ISO_ID, vpbp_idx);
 
     dir->d_stat.st_mode = 0x11FF;
     dir->d_stat.st_attr = 0x10;
@@ -1138,12 +1141,13 @@ int vpbp_dread(SceUID fd, SceIoDirent * dir)
         g_vpbps_cnt++;
         cur_idx = g_vpbps_cnt-1;
         vpbp = &g_vpbps[cur_idx];
-        strcpy(vpbp->name, entry->path);
-        vpbp->name[4] = '\0';
-        strcat(vpbp->name, "/ISO");
-        strcat(vpbp->name, entry->path + sizeof("xxx:/PSP/GAME") - 1);
-        strcat(vpbp->name, "/");
-        strcat(vpbp->name, dir->d_name);
+        // Build path: "ms0:/ISO" + entry->path after "xxx:/PSP/GAME" + "/" + dir->d_name
+        {
+            char dev[5];
+            strncpy(dev, entry->path, 4); dev[4] = '\0';
+            snprintf(vpbp->name, sizeof(vpbp->name), "%s/ISO%s/%s",
+                     dev, entry->path + sizeof("xxx:/PSP/GAME") - 1, dir->d_name);
+        }
         memcpy(&vpbp->ctime, &dir->d_stat.sce_st_ctime, sizeof(vpbp->ctime));
         memcpy(&vpbp->mtime, &dir->d_stat.sce_st_mtime, sizeof(vpbp->mtime));
 

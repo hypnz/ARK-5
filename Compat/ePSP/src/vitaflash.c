@@ -1,4 +1,5 @@
 #include <string.h>
+#include <stdio.h>
 #include <pspsdk.h>
 #include <pspiofilemgr.h>
 #include <pspkermit.h>
@@ -141,8 +142,7 @@ static int flashLoadPatch(int cmd)
         sceKernelDelayThread(10000);
         // Patch flash0 Filesystem Driver
         char path[ARK_PATH_SIZE];
-        strcpy(path, ark_config->arkpath);
-        strcat(path, FLASH0_ARK);
+        snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, FLASH0_ARK);
         installFlash0Archive(path);
         sctrlFlushCache();
     }

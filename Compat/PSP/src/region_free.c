@@ -219,8 +219,7 @@ int sctrlArkReplaceUmdKeys(){
 
     // load and start idsRegeneration module
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config->arkpath);
-    strcat(path, IDSREG_PRX);
+    snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, IDSREG_PRX);
 
     SceUID modid = sceKernelLoadModule(path, 0, NULL);
     if (modid < 0) modid = sceKernelLoadModule(IDSREG_PRX_FLASH, 0, NULL); // retry flash0

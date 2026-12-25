@@ -16,6 +16,7 @@
  */
 
 #include <string.h>
+#include <stdio.h>
 #include <pspsdk.h>
 #include <pspinit.h>
 #include <pspkernel.h>
@@ -32,9 +33,10 @@ extern ARKConfig ark_config;
 
 int sctrlArkIsLauncher(){
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    if (ark_config.launcher[0]) strcat(path, ark_config.launcher);
-    else                         strcat(path, VBOOT_PBP);
+    if (ark_config.launcher[0])
+        snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, ark_config.launcher);
+    else
+        snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, VBOOT_PBP);
     return (strcmp(path, sceKernelInitFileName())==0);
 }
 
@@ -56,10 +58,12 @@ int sctrlArkExitLauncher()
 
     // set exit app
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    if (ark_config.recovery) strcat(path, ARK_RECOVERY);
-    else if (ark_config.launcher[0]) strcat(path, ark_config.launcher);
-    else strcat(path, VBOOT_PBP);
+    if (ark_config.recovery)
+        snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, ARK_RECOVERY);
+    else if (ark_config.launcher[0])
+        snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, ark_config.launcher);
+    else
+        snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, VBOOT_PBP);
 
     int (*setHoldMode)(int) = (void*)sctrlHENFindFunction("sceDisplay_Service", "sceDisplay", 0x7ED59BC4);
     if (setHoldMode) setHoldMode(0);
@@ -85,12 +89,12 @@ int sctrlArkExitLauncher()
     }
     else if (ark_config.recovery){
         // no recovery app? try classic module
-        strcpy(path, ark_config.arkpath);
-        strcat(path, RECOVERY_PRX);
+        snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, RECOVERY_PRX);
         res = sceIoGetstat(path, &stat);
         if (res < 0){
         	// try flash0
-        	strcpy(path, RECOVERY_PRX_FLASH);
+        	strncpy(path, RECOVERY_PRX_FLASH, sizeof(path) - 1);
+        	path[sizeof(path) - 1] = '\0';
         }
         SceUID modid = sceKernelLoadModule(path, 0, NULL);
         if(modid >= 0) {

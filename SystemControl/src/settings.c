@@ -16,6 +16,7 @@
  */
 
 #include <string.h>
+#include <stdio.h>
 #include <strings.h>
 #include <stdlib.h>
 #include <pspinit.h>
@@ -231,8 +232,7 @@ void loadSettings(){
 
         // process settings file
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    strcat(path, ARK_SETTINGS);
+    snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, ARK_SETTINGS);
     if (processConfigFile(NULL, path, settingsEnabler, settingsDisabler) < 0) // try external settings
         processConfigFile(NULL, ARK_SETTINGS_FLASH, settingsEnabler, settingsDisabler); // retry flash1 settings
 

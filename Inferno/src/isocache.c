@@ -330,7 +330,7 @@ void cache_test(struct IoReadArg *arg)
             if(cur != arg->size) {
                 char buf[256];
 
-                sprintf(buf, "%s: 0x%08X <%d> unexpected EOF for %d bytes\n", __func__, (uint)testarg.offset, (int)testarg.size, cur);
+                snprintf(buf, sizeof(buf), "%s: 0x%08X <%d> unexpected EOF for %d bytes\n", __func__, (uint)testarg.offset, (int)testarg.size, cur);
                 sceIoWrite(2, buf, strlen(buf));
                 __asm__ volatile("break 2");
             }
@@ -341,10 +341,10 @@ void cache_test(struct IoReadArg *arg)
         if(ret < 0 || 0 != memcmp(arg->address + cur, testarg.address, ret)) {
             char buf[256];
 
-            sprintf(buf, "%s: 0x%08X <%d> cache error at pos 0x%08X, status %d\n", __func__, (uint)arg->offset, (int)arg->size, arg->offset + cur, ret);
+            snprintf(buf, sizeof(buf), "%s: 0x%08X <%d> cache error at pos 0x%08X, status %d\n", __func__, (uint)arg->offset, (int)arg->size, arg->offset + cur, ret);
             sceIoWrite(2, buf, strlen(buf));
 
-            sprintf(buf, "%s: cbuf: 0x%08X tbuf: 0x%08X\n", __func__, (uint)arg->address + cur, (int)testarg.address);
+            snprintf(buf, sizeof(buf), "%s: cbuf: 0x%08X tbuf: 0x%08X\n", __func__, (uint)arg->address + cur, (int)testarg.address);
             sceIoWrite(2, buf, strlen(buf));
             __asm__ volatile("break 3");
             break;
@@ -378,7 +378,7 @@ int iso_cache_read(struct IoReadArg *arg)
         {
             char buf[256];
 
-            sprintf(buf, "%s: 0x%08X <%d>\n", __func__, (uint)arg->offset, (int)arg->size);
+            snprintf(buf, sizeof(buf), "%s: 0x%08X <%d>\n", __func__, (uint)arg->offset, (int)arg->size);
             sceIoWrite(2, buf, strlen(buf));
         }
 #endif
@@ -492,7 +492,7 @@ int infernoCacheAdd(u32 pos, int len)
         {
             char buf[256];
 
-            sprintf(buf, "%s: 0x%08X <%d> added\n", __func__, pos, len);
+            snprintf(buf, sizeof(buf), "%s: 0x%08X <%d> added\n", __func__, pos, len);
             sceIoWrite(2, buf, strlen(buf));
         }
 #endif

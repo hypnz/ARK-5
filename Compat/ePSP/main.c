@@ -54,7 +54,7 @@ static void processArkConfig(){
         ark_config->exec_mode = PS_VITA; // assume running on PS Vita
     }
     if (ark_config->launcher[0] == '\0'){
-        strcpy(ark_config->launcher, VBOOT_PBP);
+        strncpy(ark_config->launcher, VBOOT_PBP, sizeof(ark_config->launcher)); ark_config->launcher[sizeof(ark_config->launcher)-1] = '\0';
     }
 }
 

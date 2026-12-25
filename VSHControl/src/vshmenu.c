@@ -86,8 +86,7 @@ static SceUID load_satelite(void)
 {
     SceUID modid;
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config->arkpath);
-    strcat(path, VSH_MENU);
+    snprintf(path, sizeof(path), "%s%s", ark_config->arkpath, VSH_MENU);
     
     SceKernelLMOption opt = {
         .size = 0x14,

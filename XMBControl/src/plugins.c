@@ -86,11 +86,13 @@ static int processPlugin(char* runlevel, char* path, char* enabled){
     plugin->surname = malloc(20);
     snprintf(plugin->surname, 20, "plugins%d", n);
 
-    plugin->path = malloc(strlen(path) + 1);
-    strcpy(plugin->path, path);
+    size_t pathlen = strlen(path);
+    plugin->path = malloc(pathlen + 1);
+    if (plugin->path) memcpy(plugin->path, path, pathlen + 1);
 
-    plugin->runlevel = malloc(strlen(runlevel) + 1);
-    strcpy(plugin->runlevel, runlevel);
+    size_t rllen = strlen(runlevel);
+    plugin->runlevel = malloc(rllen + 1);
+    if (plugin->runlevel) memcpy(plugin->runlevel, runlevel, rllen + 1);
 
     plugin->place = cur_place;
     plugin->active = isRunlevelEnabled(enabled);
@@ -107,13 +109,14 @@ static int processInstallablePlugin(char* plugin_name, int place){
     memset(plugin, 0, sizeof(Plugin));
 
     plugin->name = malloc(20);
-    sprintf(plugin->name, "iplugin_%d", n);
+    snprintf(plugin->name, 20, "iplugin_%d", n);
 
     plugin->surname = malloc(20);
-    sprintf(plugin->surname, "iplugins%d", n);
+    snprintf(plugin->surname, 20, "iplugins%d", n);
 
-    plugin->path = malloc(strlen(plugin_name)+1);
-    strcpy(plugin->path, plugin_name);
+    size_t pnlen = strlen(plugin_name);
+    plugin->path = malloc(pnlen + 1);
+    if (plugin->path) memcpy(plugin->path, plugin_name, pnlen + 1);
 
     plugin->place = place;
 
@@ -126,8 +129,7 @@ void loadPlugins(){
     clear_list(&plugins, &plugin_list_cleaner);
 
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    strcat(path, "PLUGINS.TXT");
+    snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, "PLUGINS.TXT");
     
 
     if (strncasecmp(path+5, "seplugins", 9) != 0){
@@ -159,8 +161,7 @@ void savePlugins(){
     }
 
     char path[ARK_PATH_SIZE];
-    strcpy(path, ark_config.arkpath);
-    strcat(path, "PLUGINS.TXT");
+    snprintf(path, sizeof(path), "%s%s", ark_config.arkpath, "PLUGINS.TXT");
 
     int fd[] = {
         sceIoOpen("ms0:/SEPLUGINS/PLUGINS.TXT", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777),
@@ -225,8 +226,7 @@ int isPluginDirBlacklisted(char* plugin_dir){
 
 static void findInstallablePluginsSubfolder(int place, char* subfolder){
     char fullpath[128];
-    strcpy(fullpath, plugins_paths[place]);
-    strcat(fullpath, subfolder);
+    snprintf(fullpath, sizeof(fullpath), "%s%s", plugins_paths[place], subfolder);
 
     SceUID dir = sceIoDopen(fullpath);
     SceIoDirent dit;
@@ -241,7 +241,7 @@ static void findInstallablePluginsSubfolder(int place, char* subfolder){
                 !isPluginInstalled(plugins_paths[place], dit.d_name)
             ){
             char plugin_name[64];
-            sprintf(plugin_name, "%s/%s", subfolder, dit.d_name);
+            snprintf(plugin_name, sizeof(plugin_name), "%s/%s", subfolder, dit.d_name);
             processInstallablePlugin(plugin_name, place);
         }
     }
@@ -291,8 +291,7 @@ void installPlugin(Plugin* plugin, char* opt){
     if (opt == NULL) opt = runlevels[plugin->active];
 
     char txtpath[128];
-    strcpy(txtpath, plugins_paths[plugin->place]);
-    strcat(txtpath, PLUGINS_FILE);
+    snprintf(txtpath, sizeof(txtpath), "%s%s", plugins_paths[plugin->place], PLUGINS_FILE);
 
     SceUID fd = sceIoOpen(txtpath, PSP_O_WRONLY|PSP_O_CREAT|PSP_O_APPEND, 0777);
     sceIoWrite(fd, "\n", 1);

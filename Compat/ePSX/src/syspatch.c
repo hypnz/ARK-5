@@ -33,7 +33,7 @@ int (* DisplaySetFrameBuf)(void*, int, int, int) = NULL;
 int (* DisplayGetFrameBuf)(void**, int*, int*, int) = NULL;
 int (* DisplayWaitVblankStart)() = NULL;
 
-extern void patchKermitPeripheral();
+#include "vitaflash.h"
 
 // Registered Vram handler
 void (*psxVramHandler)(u32* psp_vram, u16* ps1_vram) = &popsDisplaySoftRelocateVram; // soft render by default

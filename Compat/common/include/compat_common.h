@@ -1,7 +1,7 @@
 /*
  * compat_common.h — Shared utilities for all ARK-5 compat layers
  *
- * Functions and macros used by multiple compat layers (PSP, ePSP, ePSX, vPSP)
+ * Functions and macros used by multiple Vita compat layers (ePSP, ePSX, vPSP)
  * are collected here to eliminate code duplication across syspatch.c files.
  */
 
@@ -13,7 +13,7 @@
 
 /*
  * Initialize Memory Stick speed cache based on user config.
- * Shared by ePSP, ePSX, vPSP, and PSP compat layers.
+ * Shared by ePSP, ePSX, and vPSP compat layers.
  *
  * @param se  Pointer to the SE config struct (SEConfigARK*)
  */

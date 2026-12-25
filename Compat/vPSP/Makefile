@@ -11,7 +11,7 @@ OBJS = \
 
 all: $(TARGET).prx
 
-INCDIR = include rebootex
+INCDIR = include rebootex ../common/include
 CFLAGS = -std=c99 -Oz -G0 -Wall -fno-pic -fshort-wchar -mno-check-zero-division
 
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti

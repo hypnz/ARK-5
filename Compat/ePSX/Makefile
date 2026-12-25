@@ -5,11 +5,11 @@ TARGET = vitapops
 OBJS = \
 	main.o \
 	src/syspatch.o \
-	src/vitaflash.o \
+	../common/src/vitaflash.o \
 
 
 all: $(TARGET).prx
-INCDIR = include rebootex
+INCDIR = include rebootex ../common/include
 CFLAGS = -std=c99 -Oz -G0 -Wall -fno-pic
 
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti

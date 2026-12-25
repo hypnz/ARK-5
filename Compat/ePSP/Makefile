@@ -7,7 +7,7 @@ C_OBJS =         \
 	src/vlf.o      \
 	src/syspatch.o  \
 	src/vitamem.o    \
-	src/vitaflash.o   \
+	../common/src/vitaflash.o   \
 	src/popspatch.o    \
 	src/filesystem.o    \
 	src/fatef.o          \
@@ -17,7 +17,7 @@ OBJS = \
 	$(C_OBJS) imports.o
 
 all: $(TARGET).prx
-INCDIR = include rebootex
+INCDIR = include rebootex ../common/include
 CFLAGS = -std=c99 -Oz -G0 -Wall -fno-pic
 
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti

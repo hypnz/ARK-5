@@ -45,8 +45,9 @@ struct MsCache
 {
     char * buf;
     int bufSize;
-    SceOff pos; // -1 = invalid
-    int age;    // LRU counter — higher = more recently used
+    SceOff pos;                 // -1 = invalid
+    unsigned int age;           // LRU counter — higher = more recently used (unsigned to avoid UB on wrap)
+    PspIoDrvFileArg * owner;    // which file descriptor this entry belongs to
 };
 
 // Multi-Entry Cache Array
@@ -60,8 +61,13 @@ int g_cacheSize = 0;
 // Per-Entry Buffer Size (read-ahead chunk per cache slot)
 static int g_entrySize = 0;
 
-// Global LRU Age Counter — monotonically increasing
-static int g_lruCounter = 0;
+// Global LRU Age Counter — monotonically increasing (unsigned: wraps to 0, not UB)
+static unsigned int g_lruCounter = 0;
+
+// Note on concurrency: The PSP I/O driver framework serializes access
+// at the VFS dispatch level, so concurrent calls to these hook functions
+// do not occur in normal operation. No additional locking is added here
+// to avoid holding interrupts during potentially slow Memory Stick reads.
 
 // Check Range Overlapping
 static inline int isCacheWithinRange(SceOff pos, SceOff start, int len)
@@ -74,13 +80,14 @@ static inline int isCacheWithinRange(SceOff pos, SceOff start, int len)
 }
 
 // Get Hit Cache — scan all entries, return first hit, update LRU age
-static struct MsCache * getHitCache(SceOff pos, int len)
+// Only returns entries that belong to the same file descriptor (owner)
+static struct MsCache * getHitCache(PspIoDrvFileArg * arg, SceOff pos, int len)
 {
     int i;
     for(i = 0; i < MSCACHE_NUM_ENTRIES; i++)
     {
-        // Valid Position
-        if(g_caches[i].pos != -1)
+        // Valid Position and same file descriptor
+        if(g_caches[i].pos != -1 && g_caches[i].owner == arg)
         {
             // In Range — both start and end of request must be within cached region
             if(isCacheWithinRange(pos, g_caches[i].pos, g_caches[i].bufSize) &&
@@ -134,6 +141,7 @@ static void disableCache(struct MsCache * cache)
 {
     cache->pos = -1;
     cache->bufSize = 0;
+    cache->owner = NULL;
 }
 
 // Disable All Cache Entries
@@ -174,11 +182,14 @@ static int msstorReadCache(PspIoDrvFileArg * arg, char * data, int len)
     // Read Length
     int read_len = 0;
 
+    // Validate len — negative len would cause memcpy overflow (size_t cast)
+    if(len <= 0) return 0;
+
     // Get Position in File
     SceOff pos = msstorLseek(arg, 0, PSP_SEEK_CUR);
 
-    // Get Hit Cache
-    struct MsCache * cache = getHitCache(pos, len);
+    // Get Hit Cache — includes file identity check via owner
+    struct MsCache * cache = getHitCache(arg, pos, len);
 
     // Found Cached Portion of File
     if(cache != NULL)
@@ -215,10 +226,10 @@ static int msstorReadCache(PspIoDrvFileArg * arg, char * data, int len)
             // Read Success
             if(result > 0)
             {
-                // Save Cache Buffer Size
-                read_len = result;
+                // Save Cache Buffer Size — cap at entry capacity for safety
+                read_len = MIN(result, g_entrySize);
                 // Only give the Caller the Data he wants
-                result = MIN(len, result);
+                result = MIN(len, read_len);
 
                 // Copy Data into output
                 memcpy(data, cache->buf, result);
@@ -228,6 +239,9 @@ static int msstorReadCache(PspIoDrvFileArg * arg, char * data, int len)
 
                 // Copy Cache Buffer Size into Cache
                 cache->bufSize = read_len;
+
+                // Set file identity
+                cache->owner = arg;
 
                 // Update LRU age
                 cache->age = ++g_lruCounter;
@@ -382,6 +396,10 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
 {
 
     if (driver == NULL){
+        // Invalidate all entries FIRST — prevents use-after-free window
+        // where buf pointers are dangling but entries still appear valid
+        disableAllCaches();
+
         if (hooked_drv){
             // Unhook Driver Functions
             hooked_drv->funcs->IoRead = msstorRead;
@@ -402,6 +420,7 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
             hooked_drv->funcs->IoUmount = msstorIoUmount;
             hooked_drv->funcs->IoDevctl = msstorIoDevctl;
             hooked_drv->funcs->IoUnk21 = msstorIoUnk21;
+            hooked_drv = NULL;
         }
         sceKernelFreePartitionMemory(cache_mem);
         cache_mem = -1;
@@ -412,8 +431,30 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
             {
                 g_caches[i].buf = NULL;
                 g_caches[i].bufSize = 0;
+                g_caches[i].pos = -1;
+                g_caches[i].owner = NULL;
             }
         }
+        // Reset all saved function pointers — prevents stale pointer use on double cleanup
+        msstorRead = NULL;
+        msstorWrite = NULL;
+        msstorLseek = NULL;
+        msstorOpen = NULL;
+        msstorIoIoctl = NULL;
+        msstorIoRemove = NULL;
+        msstorIoMkdir = NULL;
+        msstorIoRmdir = NULL;
+        msstorIoDopen = NULL;
+        msstorIoDclose = NULL;
+        msstorIoDread = NULL;
+        msstorIoGetstat = NULL;
+        msstorIoChstat = NULL;
+        msstorIoRename = NULL;
+        msstorIoChdir = NULL;
+        msstorIoMount = NULL;
+        msstorIoUmount = NULL;
+        msstorIoDevctl = NULL;
+        msstorIoUnk21 = NULL;
         g_cacheSize = 0;
         g_entrySize = 0;
         return 0;
@@ -431,16 +472,22 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
     // Allocate Memory — same total size, subdivided across entries
     // Add 64 bytes for alignment padding
     SceUID memid = sceKernelAllocPartitionMemory(1, "MsStorCache", PSP_SMEM_High, cache_size + 64, NULL);
-    cache_mem = memid;
 
-    // Allocation failed
+    // Allocation failed — don't corrupt cache_mem with error code
     if(memid < 0) return -3;
+
+    cache_mem = memid;
 
     // Get Memory Pointer
     char * raw_buf = sceKernelGetBlockHeadAddr(memid);
 
-    // Couldn't fetch Pointer
-    if(raw_buf == NULL) return -4;
+    // Couldn't fetch Pointer — free the allocation to prevent leak
+    if(raw_buf == NULL)
+    {
+        sceKernelFreePartitionMemory(memid);
+        cache_mem = -1;
+        return -4;
+    }
 
     // Align Buffer to 64 Byte
     char * aligned_buf = (char *)(((unsigned int)raw_buf & (~(64-1))) + 64);
@@ -459,6 +506,7 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
             g_caches[i].bufSize = 0;
             g_caches[i].pos = -1;
             g_caches[i].age = 0;
+            g_caches[i].owner = NULL;
         }
     }
 
@@ -485,8 +533,10 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
     msstorIoUnk21 = pdrv->funcs->IoUnk21;
 
     // Hook Driver Functions
-    if (msstorRead) pdrv->funcs->IoRead = msstorReadCache;
-    if (msstorWrite) pdrv->funcs->IoWrite = msstorWriteCache;
+    // Read and Write hooks require msstorLseek — without it, the cache
+    // cannot determine file position and would dereference NULL
+    if (msstorRead && msstorLseek) pdrv->funcs->IoRead = msstorReadCache;
+    if (msstorWrite && msstorLseek) pdrv->funcs->IoWrite = msstorWriteCache;
     if (msstorOpen) pdrv->funcs->IoOpen= msstorOpenCache;
     if (msstorIoIoctl) pdrv->funcs->IoIoctl = msstorIoIoctlCache;
     if (msstorIoRemove) pdrv->funcs->IoRemove = msstorIoRemoveCache;

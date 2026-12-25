@@ -1,10 +1,11 @@
 add_prx_module(stargate exports.exp)
 
-target_sources(stargate PRIVATE 
+target_sources(stargate PRIVATE
    main.c
    imports.S
    src/chn_iso.c
    src/gamefix.c
+   src/gameprofile.c
    src/hide.c
    src/io_patch.c
    src/key_decrypt.c
@@ -18,6 +19,7 @@ target_include_directories(stargate PRIVATE include)
 target_link_libraries(stargate PRIVATE
    -nostartfiles
    pspsystemctrl_kernel
+   arkctrl
    pspsysc_user
    pspsemaphore_660
    pspnodrm_helper

@@ -45,6 +45,7 @@
 #include "settings.h"
 #include "plugins.h"
 #include "battery.h"
+#include "gameprofile.h"
 
 
 ARKConfig ark_config;
@@ -116,6 +117,8 @@ enum{
     QA_FLAGS,
     GO_PAUSE_DELETE,
     RESET_SETTINGS,
+    SAVE_GAME_PROFILE,
+    DELETE_GAME_PROFILE,
 };
 
 enum {
@@ -357,6 +360,8 @@ XmbControlItem xmbitems[] =
     { QA_FLAGS            +PLUGINS_CONTEXT+2, 0, "QA Flags", "Configure QA flags for the system." },
     { GO_PAUSE_DELETE     +PLUGINS_CONTEXT+2, 0, "Delete PSP Go Pause", "Delete paused game (hibernation)." },
     { RESET_SETTINGS      +PLUGINS_CONTEXT+2, 0, "Reset Settings", "Reset system settings to default values." },
+    { SAVE_GAME_PROFILE   +PLUGINS_CONTEXT+2, 0, "Save Game Profile", "Save current settings as a per-game profile for the running game." },
+    { DELETE_GAME_PROFILE +PLUGINS_CONTEXT+2, 0, "Delete Game Profile", "Delete the per-game profile for the running game." },
 };
 
 struct {
@@ -409,6 +414,8 @@ struct {
     ITEM_OPT(boolean_settings), // QA Flags
     ITEM_OPT(boolean_settings4), // PSP Go Pause Delete
     ITEM_OPT(boolean_settings4), // Reset Settings
+    ITEM_OPT(boolean_settings4), // Save Game Profile
+    ITEM_OPT(boolean_settings4), // Delete Game Profile
 };
 
 struct {
@@ -1604,6 +1611,8 @@ int vshSetRegistryValuePatched(u32 *option, char *name, int size, int *value)
                 &config.qaflags,
                 &config.delete_go_pause,
                 &config.reset_settings,
+                &config.save_game_profile,
+                &config.delete_game_profile,
             };
         
             for (int i = 0; i < NELEMS(xmbitems); i++)
@@ -1658,6 +1667,24 @@ int vshSetRegistryValuePatched(u32 *option, char *name, int size, int *value)
                         if (config.reset_settings){
                             reset_ark_settings();
                             sctrlKernelExitVSH(NULL);
+                        }
+                    }
+                    else if (i == SAVE_GAME_PROFILE){
+                        if (config.save_game_profile){
+                            const char* gameid = getCurrentGameId();
+                            if (gameid != NULL){
+                                saveGameProfile(gameid);
+                            }
+                            config.save_game_profile = 0;
+                        }
+                    }
+                    else if (i == DELETE_GAME_PROFILE){
+                        if (config.delete_game_profile){
+                            const char* gameid = getCurrentGameId();
+                            if (gameid != NULL){
+                                deleteGameProfile(gameid);
+                            }
+                            config.delete_game_profile = 0;
                         }
                     }
                     return 0;

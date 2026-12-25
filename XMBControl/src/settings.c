@@ -36,7 +36,7 @@ static u8 xmbParseClockProfile(const char* val){
 }
 
 /* Map cpubus_clocks enum value to its string name for saving */
-static const char* clockProfileToStr(u8 profile){
+const char* clockProfileToStr(u8 profile){
     switch (profile) {
     case CPU_BUS_CLOCK_133:    return "133";
     case CPU_BUS_CLOCK_222:    return "222";

@@ -31,6 +31,7 @@
 #include <systemctrl_ark.h>
 
 #include "main.h"
+#include "gameprofile.h"
 
 
 static struct {
@@ -192,4 +193,7 @@ void applyFixesByGameId(){
             }
         }
     }
+
+    /* Load per-game settings profile (overrides global config) */
+    loadGameProfile(gameid);
 }

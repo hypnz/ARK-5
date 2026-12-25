@@ -93,6 +93,8 @@ typedef struct
     u8 convert_battery;
     u8 delete_go_pause;
     u8 reset_settings;
+    u8 save_game_profile;
+    u8 delete_game_profile;
 } CFWConfig;
 
 // TODO: send some of these to pspsdk

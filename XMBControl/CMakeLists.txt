@@ -1,10 +1,11 @@
 add_prx_module(xmbcontrol exports.exp)
 
-target_sources(xmbcontrol PRIVATE 
+target_sources(xmbcontrol PRIVATE
    main.c
    stub.S
    src/battery.c
    src/configparser.c
+   src/gameprofile.c
    src/list.c
    src/plugins.c
    src/settings.c

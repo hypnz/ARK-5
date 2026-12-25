@@ -12,6 +12,7 @@ add_compat_prx(pspcompat psp
       src/ssl_tls12.c
       src/cert_update.c
       src/ssl_sni.c
+      src/dns_override.c
       imports.S
       payload.h
    BTCNF_FILES

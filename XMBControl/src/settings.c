@@ -104,6 +104,10 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
         config.certs = opt;
         return 1;
     }
+    else if (strcasecmp(path, "dns") == 0){
+        config.dns = opt;
+        return 1;
+    }
     else if (strcasecmp(path, "launcher") == 0){
         config.launcher = opt;
         return 1;
@@ -286,6 +290,7 @@ void loadSettings(){
     if (config.wpa2 > 3) config.wpa2 = 1; // clamp to valid mode range 0-3
     if (config.ssl > 2) config.ssl = 0;  // clamp invalid to OFF (safe default)
     FIX_BOOLEAN(config.certs);
+    FIX_BOOLEAN(config.dns);
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 
@@ -368,6 +373,7 @@ void saveSettings(){
         case 2: processSetting(fd, line, "ssl:tls13", 1); break;
     }
     processSetting(fd, line, "certs", config.certs);
+    processSetting(fd, line, "dns", config.dns);
     processSetting(fd, line, "launcher", config.launcher);
     switch (config.highmem){
         case HIGHMEM_FORCE_OFF:    processSetting(fd, line, "highmem", 0); break;

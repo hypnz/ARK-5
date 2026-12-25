@@ -20,6 +20,7 @@
 #include "ssl_tls12.h"
 #include "cert_update.h"
 #include "ssl_sni.h"
+#include "dns_override.h"
 
 
 extern u32 psp_model;
@@ -363,6 +364,23 @@ int ARKPSPOnModuleStart(SceModule * mod){
             /* Root CA certificate update: redirect flash0 cert reads
              * to updated certs on memory stick */
             patchCertUpdate(ssl_mod, mod, se_config->certs);
+        }
+        goto flush;
+    }
+
+    /*
+     * DNS override: when sceNet_Service loads, hook the resolver to
+     * redirect dead Sony game server hostnames to fan-run replacements.
+     *
+     * We trigger on sceNet_Service because it loads the resolver and is
+     * present in every game that does network I/O.
+     *
+     * Anti-brick: patchDnsOverride validates module before patching.
+     * On ANY failure, the original resolver remains active.
+     */
+    if (strcmp(mod->modname, "sceNet_Service") == 0) {
+        if (se_config->dns) {
+            patchDnsOverride(mod);
         }
         goto flush;
     }

@@ -106,6 +106,9 @@ static void settingsHandler(const char* path, u8 enabled){
     else if (strcasecmp(path, "certs") == 0){ // root CA certificate update
         se_config.certs = enabled;
     }
+    else if (strcasecmp(path, "dns") == 0){ // DNS override for fan-run game servers
+        se_config.dns = enabled;
+    }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;
     }

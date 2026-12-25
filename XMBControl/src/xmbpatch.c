@@ -390,6 +390,7 @@ struct {
     ITEM_OPT(clockprofile_settings), // Clock Profile: POPS
     ITEM_OPT(boolean_settings), // Battery Step-Down
     ITEM_OPT(boolean_settings), // exFAT Support
+    ITEM_OPT(boolean_settings), // 60fps Patch
     ITEM_OPT(wpa2_settings), // WPA2 ( Thanks again @Moment )
     ITEM_OPT(ssl_settings), // SSL/TLS Mode
     ITEM_OPT(cert_settings), // Root CA Certificates

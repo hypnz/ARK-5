@@ -24,6 +24,7 @@ enum FpsPatchType {
     FPS_PATCH_HALF      = 2, /* Write a 16-bit value at offset             */
     FPS_PATCH_BYTE      = 3, /* Write an 8-bit value at offset             */
     FPS_PATCH_HOOK_IMPORT = 4, /* Hook an import NID with a stub function  */
+    FPS_PATCH_INVALID     = 0xFF, /* Sentinel for unrecognized type strings */
 };
 
 /* A single patch operation within a module */
@@ -45,9 +46,6 @@ typedef struct {
     u8                   patch_count; /* Number of entries in patches[]     */
     u8                   pad[3];
 } FpsPatchSet;
-
-/* Maximum patches loaded from a single file */
-#define FPS_FILE_MAX_PATCHES 64
 
 /* File patch path relative to ARK folder: 60FPS/<GAMEID>.TXT */
 #define FPS_PATCH_DIR "60FPS"

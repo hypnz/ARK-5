@@ -12,7 +12,10 @@
  *   offset_hex  : hex offset from text_addr (e.g. 0x1A2B4)
  *   original_hex: expected original value (0 = skip verification)
  *   value_hex   : value to write (ignored for type=nop)
- *   type        : nop | word | half | byte
+ *   type        : nop | word | half | byte | hookimport
+ *
+ *   hookimport replaces a sceDisplay library import (identified by NID
+ *   in offset_hex) with a stub returning 0.  Only sceDisplay is supported.
  *
  * Example:  sceKernelLibrary, 0x0004F3C0, 0x0C123456, 0x00000000, nop
  *
@@ -210,20 +213,28 @@ static int applySinglePatch(SceModule* mod, const FpsPatchEntry* p)
 {
     if (p->type == FPS_PATCH_HOOK_IMPORT) {
         /* Import hook: offset field holds the NID, patch_value is ignored.
-         * We replace the import with a stub that returns 0. */
-        sctrlHookImportByNID(mod, "sceDisplay", p->offset, (void*)fps_stub_return_zero);
-        return 1;
+         * We replace the sceDisplay import with a stub that returns 0.
+         * Requires a valid module pointer to walk import tables. */
+        if (!mod)
+            return 0;
+        return (sctrlHookImportByNID(mod, "sceDisplay", p->offset,
+                                     (void*)fps_stub_return_zero) == 0) ? 1 : 0;
     }
+
+    if (p->type == FPS_PATCH_INVALID)
+        return 0; /* Unrecognized type string in patch file — skip safely */
 
     u32 addr = mod->text_addr + p->offset;
 
-    /* Bounds check: must be in kernel space */
-    if (!IS_KERNEL_ADDR(addr))
+    /* Bounds check: must be in kernel space and must not have wrapped */
+    if (!IS_KERNEL_ADDR(addr) || addr < mod->text_addr)
         return 0;
 
     switch (p->type) {
     case FPS_PATCH_NOP:
     {
+        /* NOP and WORD both need 4-byte MIPS alignment */
+        if (addr & 3) return 0;
         u32* ptr = (u32*)addr;
         /* Verify original if nonzero — only check opcode (top 6 bits)
          * for JAL matching, since target address varies per build */
@@ -237,6 +248,7 @@ static int applySinglePatch(SceModule* mod, const FpsPatchEntry* p)
     }
     case FPS_PATCH_WORD:
     {
+        if (addr & 3) return 0; /* 4-byte MIPS alignment required */
         u32* ptr = (u32*)addr;
         if (p->original != 0 && ptr[0] != p->original)
             return 0;
@@ -245,6 +257,7 @@ static int applySinglePatch(SceModule* mod, const FpsPatchEntry* p)
     }
     case FPS_PATCH_HALF:
     {
+        if (addr & 1) return 0; /* 2-byte MIPS alignment required */
         u16* ptr = (u16*)addr;
         if (p->original != 0 && ptr[0] != (u16)p->original)
             return 0;
@@ -298,13 +311,16 @@ static u32 parseHex(const char* s)
     if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
         s += 2;
     u32 val = 0;
+    int digits = 0;
     while (*s) {
         char c = *s++;
-        val <<= 4;
-        if (c >= '0' && c <= '9')      val |= (u32)(c - '0');
-        else if (c >= 'a' && c <= 'f') val |= (u32)(c - 'a' + 10);
-        else if (c >= 'A' && c <= 'F') val |= (u32)(c - 'A' + 10);
+        u32 nibble;
+        if (c >= '0' && c <= '9')      nibble = (u32)(c - '0');
+        else if (c >= 'a' && c <= 'f') nibble = (u32)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') nibble = (u32)(c - 'A' + 10);
         else break;
+        if (++digits > 8) break; /* u32 can hold at most 8 hex digits */
+        val = (val << 4) | nibble;
     }
     return val;
 }
@@ -317,18 +333,8 @@ static u8 parsePatchType(const char* s)
     if (strcasecmp(s, "half") == 0)       return FPS_PATCH_HALF;
     if (strcasecmp(s, "byte") == 0)       return FPS_PATCH_BYTE;
     if (strcasecmp(s, "hookimport") == 0) return FPS_PATCH_HOOK_IMPORT;
-    return FPS_PATCH_NOP; /* default */
+    return FPS_PATCH_INVALID; /* unknown type — applySinglePatch will skip */
 }
-
-/*
- * File patch storage — allocated on heap when loading patch file.
- * We store up to FPS_FILE_MAX_PATCHES entries, each with its own
- * module name string inline.
- */
-typedef struct {
-    char         mod_name[32]; /* module name from the file line      */
-    FpsPatchEntry entry;       /* the patch data                      */
-} FilePatchLine;
 
 /*
  * Load patches from ARK_PATH/60FPS/<GAMEID>.TXT
@@ -392,14 +398,16 @@ static int loadAndApplyFilePatches(const char* gameid, SceModule* mod)
             line[li++] = *src++;
         }
         line[li] = '\0';
-        /* Skip line ending */
-        while (*src == '\n' || *src == '\r') src++;
-        /* Skip remainder of overlong lines */
+        /* Skip remainder of overlong lines first, before consuming
+         * the line ending — otherwise an exactly 255-char line would
+         * consume the NEXT line's newline then skip that line too. */
         if (li >= (int)(sizeof(line) - 1)) {
             while (*src && *src != '\n' && *src != '\r') src++;
             while (*src == '\n' || *src == '\r') src++;
             continue;
         }
+        /* Skip line ending for normal-length lines */
+        while (*src == '\n' || *src == '\r') src++;
 
         /* Skip comments and blank lines */
         char* trimmed = trimWS(line);
@@ -451,13 +459,11 @@ static int loadAndApplyFilePatches(const char* gameid, SceModule* mod)
         entry.type       = parsePatchType(type_str);
         entry.pad[0] = entry.pad[1] = entry.pad[2] = 0;
 
-        /* For wildcard patches without a module, we need to find the
-         * main executable module to get text_addr.  Skip if mod is NULL
-         * and patch type requires a module. */
-        if (mod == NULL && entry.type != FPS_PATCH_HOOK_IMPORT) {
-            /* Can't apply address-based patches without a module reference */
+        /* All patch types need a module reference — address-based for
+         * text_addr, HOOK_IMPORT for import table walking.  Skip if
+         * mod is NULL (game-ID-level patches with wildcard module). */
+        if (mod == NULL)
             continue;
-        }
 
         applied += applySinglePatch(mod, &entry);
     }
@@ -493,10 +499,9 @@ void applyFpsPatchesByModule(SceModule* mod, const char* gameid)
     /* 2. Check file-based patches */
     applied += loadAndApplyFilePatches(gameid, mod);
 
-    /* Flush cache if anything was patched */
-    if (applied > 0) {
-        sctrlFlushCache();
-    }
+    /* Note: caller (gamefix.c applyFixesByModule) flushes the cache
+     * unconditionally after all fixes, so we don't flush here to
+     * avoid a redundant dcache writeback + icache invalidate. */
 }
 
 void applyFpsPatchesByGameId(const char* gameid)

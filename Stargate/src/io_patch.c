@@ -69,5 +69,6 @@ static u32 myIoDevctl(const char *name, int cmd, u32 argAddr, int argLen, u32 ou
 
 void patch_ioDevCtl(){
     u32 io_ctrl = sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForUser", 0x54F5FB11);
-    HIJACK_FUNCTION(io_ctrl, myIoDevctl, _sceIoDevctl);
+    if (io_ctrl != 0)
+        HIJACK_FUNCTION(io_ctrl, myIoDevctl, _sceIoDevctl);
 }

@@ -956,7 +956,7 @@ static void patchPops(SceModule *mod)
 
     for (u32 addr = text_addr; addr<text_addr+mod->text_size; addr+=4){
         u32 data = _lw(addr);
-        if (data == 0x8E66000C && g_isCustomPBP)
+        if (data == 0x8E66000C && g_isCustomPBP && scePopsMan_0090B2C8_stub != NULL)
             _sw(JAL(scePopsMan_0090B2C8_stub), addr+8);
         else if (data == 0x00432823 && g_icon0Status != ICON0_OK)
             _sw(0x24050000 | (sizeof(g_icon_png) & 0xFFFF), addr); // patch icon0 size

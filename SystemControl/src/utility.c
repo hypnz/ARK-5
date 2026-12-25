@@ -144,8 +144,10 @@ void extendUtilityModules(){
     u32 utilityLoadModule = sctrlHENFindFunction("sceUtility_Driver", "sceUtility", 0x2A2B3DE0);
     u32 utilityUnloadModule = sctrlHENFindFunction("sceUtility_Driver", "sceUtility", 0xE49BFE92);
 
-    HIJACK_FUNCTION(utilityLoadModule, extendedUtilityLoadModule, origUtilityLoadModule);
-    HIJACK_FUNCTION(utilityUnloadModule, extendedUtilityUnloadModule, origUtilityUnloadModule);
+    if (utilityLoadModule != 0)
+        HIJACK_FUNCTION(utilityLoadModule, extendedUtilityLoadModule, origUtilityLoadModule);
+    if (utilityUnloadModule != 0)
+        HIJACK_FUNCTION(utilityUnloadModule, extendedUtilityUnloadModule, origUtilityUnloadModule);
 }
 
 int sctrlUtilityFindModulePath(int module, char* path){

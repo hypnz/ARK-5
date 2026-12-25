@@ -192,12 +192,20 @@ int AdrenalineOnModuleStart(SceModule * mod){
 
     if (strcmp(mod->modname, "sceLoadExec") == 0) {
         // fix exitgame
-        REDIRECT_FUNCTION(sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x05572A5F), exit_game_patched);
-        REDIRECT_FUNCTION(sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x2AC9954B), exit_game_patched);
+        {
+            u32 exitGame = sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x05572A5F);
+            u32 exitGameWithStatus = sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x2AC9954B);
+            if (exitGame != 0)
+                REDIRECT_FUNCTION(exitGame, exit_game_patched);
+            if (exitGameWithStatus != 0)
+                REDIRECT_FUNCTION(exitGameWithStatus, exit_game_patched);
+        }
         goto flush;
     }
     if (strcmp(mod->modname, "sceChkreg") == 0) {
-        HIJACK_FUNCTION(sctrlHENFindFunction("sceChkreg", "sceChkreg_driver", 0x59F8491D), sceChkregGetPsCodePatched, _sceChkregGetPsCode);
+        u32 getPsCode = sctrlHENFindFunction("sceChkreg", "sceChkreg_driver", 0x59F8491D);
+        if (getPsCode != 0)
+            HIJACK_FUNCTION(getPsCode, sceChkregGetPsCodePatched, _sceChkregGetPsCode);
         goto flush;
     }
 

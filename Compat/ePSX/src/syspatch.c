@@ -215,8 +215,14 @@ int ARKVitaPopsOnModuleStart(SceModule * mod){
     if (strcmp(mod->modname, "sceLoadExec") == 0) {
         // fix vsh exit
         HIJACK_FUNCTION(K_EXTRACT_IMPORT(sctrlKernelExitVSH), popsExit, _sctrlKernelExitVSH);
-        REDIRECT_FUNCTION(sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x05572A5F), popsExit);
-        REDIRECT_FUNCTION(sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x2AC9954B), popsExit);
+        {
+            u32 exitGame = sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x05572A5F);
+            u32 exitGameWithStatus = sctrlHENFindFunction(mod->modname, "LoadExecForUser", 0x2AC9954B);
+            if (exitGame != 0)
+                REDIRECT_FUNCTION(exitGame, popsExit);
+            if (exitGameWithStatus != 0)
+                REDIRECT_FUNCTION(exitGameWithStatus, popsExit);
+        }
         goto flush;
     }
 

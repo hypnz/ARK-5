@@ -178,8 +178,14 @@ void ARKVitaOnSystemBootedHandler()
     patchFileSystemDirSyscall();
 
     // Patch sceKernelExitGame Syscalls
-    REDIRECT_FUNCTION(sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x05572A5F), K_EXTRACT_IMPORT(sctrlArkExitLauncher));
-    REDIRECT_FUNCTION(sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x2AC9954B), K_EXTRACT_IMPORT(sctrlArkExitLauncher));
+    {
+        u32 exitGame = sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x05572A5F);
+        u32 exitGameWithStatus = sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x2AC9954B);
+        if (exitGame != 0)
+            REDIRECT_FUNCTION(exitGame, K_EXTRACT_IMPORT(sctrlArkExitLauncher));
+        if (exitGameWithStatus != 0)
+            REDIRECT_FUNCTION(exitGameWithStatus, K_EXTRACT_IMPORT(sctrlArkExitLauncher));
+    }
 
     // Apply Directory IO PSP Emulation
     patchFileSystemDirSyscall();

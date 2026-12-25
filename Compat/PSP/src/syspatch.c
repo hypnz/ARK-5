@@ -156,10 +156,12 @@ void disableLEDs(){
     if (se_config->noled){
         int (*_sceSysconCtrlLED)(int, int);
         _sceSysconCtrlLED = (void*)sctrlHENFindFunction("sceSYSCON_Driver", "sceSyscon_driver", 0x18BFBE65);
-        for (int i=0; i<4; i++) _sceSysconCtrlLED(i, 0);
-        static u32 dummy[2] = {JR_RA, LI_V0(0)};
-        HIJACK_FUNCTION(_sceSysconCtrlLED, dummy, _sceSysconCtrlLEDOrig);
-        sctrlFlushCache();
+        if (_sceSysconCtrlLED != NULL) {
+            for (int i=0; i<4; i++) _sceSysconCtrlLED(i, 0);
+            static u32 dummy[2] = {JR_RA, LI_V0(0)};
+            HIJACK_FUNCTION(_sceSysconCtrlLED, dummy, _sceSysconCtrlLEDOrig);
+            sctrlFlushCache();
+        }
     }
 }
 
@@ -184,7 +186,8 @@ void disableUMD(){
         HIJACK_FUNCTION(K_EXTRACT_IMPORT(sctrlKernelLoadExecVSHWithApitype), sctrlKernelLoadExecVSHWithApitypeNoUMD, _sctrlKernelLoadExecVSHWithApitypeNoUMD);
         // patch GPIO to disable UMD drive electrically
         u32 sceGpioPortRead = sctrlHENFindFunction("sceLowIO_Driver", "sceGpio_driver", 0x4250D44A);
-        REDIRECT_FUNCTION(sceGpioPortRead, sceGpioPortReadPatched);
+        if (sceGpioPortRead != 0)
+            REDIRECT_FUNCTION(sceGpioPortRead, sceGpioPortReadPatched);
     }
 }
 
@@ -212,8 +215,10 @@ void disableEf0(){
         // patch driver functions
         u32 IoAddDrv = sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForKernel", 0x8E982A74);
         u32 IoAssign = sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForKernel", 0xB2A628C1);
-        HIJACK_FUNCTION(IoAddDrv, sceIoAddDrvHook, _sceIoAddDrv);
-        HIJACK_FUNCTION(IoAssign, sceIoAssignHook, _sceIoAssign);
+        if (IoAddDrv != 0)
+            HIJACK_FUNCTION(IoAddDrv, sceIoAddDrvHook, _sceIoAddDrv);
+        if (IoAssign != 0)
+            HIJACK_FUNCTION(IoAssign, sceIoAssignHook, _sceIoAssign);
     }
 }
 
@@ -429,8 +434,14 @@ void ARKPSPOnSystemBootedHandler()
     if (se_config->overclock_cleanup){
         HIJACK_FUNCTION(K_EXTRACT_IMPORT(sctrlKernelLoadExecVSHWithApitype), sctrlKernelLoadExecVSHWithApitypePatched, _sctrlKernelLoadExecVSHWithApitype);
         HIJACK_FUNCTION(K_EXTRACT_IMPORT(sctrlKernelExitVSH), sctrlKernelExitVSHPatched, _sctrlKernelExitVSH);
-        HIJACK_FUNCTION(sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x05572A5F), sceKernelExitGamePatched, _sceKernelExitGame);
-        HIJACK_FUNCTION(sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x2AC9954B), sceKernelExitGameWithStatusPatched, _sceKernelExitGameWithStatus);
+        {
+            u32 exitGame = sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x05572A5F);
+            u32 exitGameWithStatus = sctrlHENFindFunction("sceLoadExec", "LoadExecForUser", 0x2AC9954B);
+            if (exitGame != 0)
+                HIJACK_FUNCTION(exitGame, sceKernelExitGamePatched, _sceKernelExitGame);
+            if (exitGameWithStatus != 0)
+                HIJACK_FUNCTION(exitGameWithStatus, sceKernelExitGameWithStatusPatched, _sceKernelExitGameWithStatus);
+        }
     }
 
     // Boot Complete Action done

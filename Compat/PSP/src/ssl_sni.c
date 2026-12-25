@@ -332,8 +332,8 @@ static int build_sni_extension(u8 *buf, int buf_size,
     sni_list_len = 1 + 2 + host_len;
 
     /* Extension type: server_name (0x0000) */
-    buf[0] = 0x00;
-    buf[1] = 0x00;
+    buf[0] = (u8)((TLS_EXT_SERVER_NAME >> 8) & 0xFF);
+    buf[1] = (u8)(TLS_EXT_SERVER_NAME & 0xFF);
 
     /* Extension data length */
     buf[2] = (u8)((sni_data_len >> 8) & 0xFF);
@@ -509,6 +509,8 @@ static int inject_sni_into_clienthello(const u8 *orig, int orig_len,
             memcpy(out + pos + 2 + sni_ext_len, orig + pos + 2,
                    remaining);
     } else {
+        int trailing;
+
         /* Copy original ClientHello body (up to end of compression) */
         memcpy(out, orig, pos);
 
@@ -518,6 +520,12 @@ static int inject_sni_into_clienthello(const u8 *orig, int orig_len,
 
         /* Write SNI extension */
         memcpy(out + pos + 2, sni_ext, sni_ext_len);
+
+        /* Copy any trailing data after the ClientHello body
+         * (e.g. concatenated TLS records in the same send buffer) */
+        trailing = orig_len - pos;
+        if (trailing > 0)
+            memcpy(out + pos + 2 + sni_ext_len, orig + pos, trailing);
     }
 
     /* ---- Update length fields ---- */
@@ -575,13 +583,15 @@ static int hook_InetSend(int s, const void *msg, SceSize len, int flags)
         int new_len = inject_sni_into_clienthello(data, (int)len,
                                                   g_send_buf,
                                                   SNI_SEND_BUF_SIZE);
+
+        /* Clear SNI flag — we saw the ClientHello for this connection,
+         * whether injection succeeds or not */
+        g_sni_active = 0;
+
         if (new_len > 0) {
             /* Send the modified ClientHello with SNI */
             int sent = g_orig_InetSend(s, g_send_buf,
                                        (SceSize)new_len, flags);
-
-            /* Clear SNI flag — injection complete for this connection */
-            g_sni_active = 0;
 
             /* Return the original length on success, so the caller
              * (the SSL library) believes its entire record was sent.
@@ -653,7 +663,12 @@ static int install_send_hook(SceModule *ssl_mod, SceModule *http_mod)
     j_target = (stub_instr & 0x03FFFFFF) << 2;
     j_target |= (import_addr & 0xF0000000);
 
-    g_orig_InetSend = (int (*)(int, const void *, SceSize, int))j_target;
+    /* Only save the original on first hook — if called again after a
+     * module reload, the import stub already points to hook_InetSend,
+     * so the extracted J target would be OUR hook, creating an infinite
+     * recursion.  Matches the guard pattern in cert_update.c. */
+    if (g_orig_InetSend == NULL)
+        g_orig_InetSend = (int (*)(int, const void *, SceSize, int))j_target;
 
     /* Redirect the import to our hook */
     REDIRECT_FUNCTION(import_addr, hook_InetSend);
@@ -705,6 +720,15 @@ static int install_http_hooks(SceModule *http_mod)
 int patchSslSni(SceModule *ssl_mod, SceModule *http_mod)
 {
     int hooks = 0;
+
+    /* Prevent double-hooking on module reload.  HIJACK_FUNCTION reads
+     * instructions at the target address to build a trampoline; if
+     * called again after patching, it reads the patched J instruction
+     * instead of the original code, corrupting the trampoline and
+     * creating an infinite loop.  Safe to skip: the existing hooks
+     * in the still-loaded SSL module continue to work. */
+    if (g_sni_hooks > 0)
+        return g_sni_status;
 
     /* Validate HTTP module — required for hostname hooks */
     if (!validate_module(http_mod, SNI_HTTP_MIN_TEXT_SIZE)) {

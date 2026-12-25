@@ -30,7 +30,7 @@
 #ifndef __SSL_SNI_H__
 #define __SSL_SNI_H__
 
-#include <pspmoduleinfo.h>
+#include <psploadcore.h>
 #include <pspsdk.h>
 
 /* ------------------------------------------------------------------ */

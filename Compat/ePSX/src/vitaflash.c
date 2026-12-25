@@ -153,8 +153,10 @@ int patchKermitPeripheral()
 {
     // Redirect KERMIT_CMD_ERROR_EXIT loadFlash function
     u32 swaddress = sctrlHENFindFirstJAL(K_EXTRACT_IMPORT(sceKermitPeripheral_driver_0648E1A3));
-    _sw(JUMP(flashLoadPatch), swaddress);
-    _sw(NOP, swaddress+4);
-    
+    if (swaddress != 0) {
+        _sw(JUMP(flashLoadPatch), swaddress);
+        _sw(NOP, swaddress+4);
+    }
+
     return 0;
 }

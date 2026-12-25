@@ -51,7 +51,13 @@ void patchSystemMemoryManager(void)
                     0x91DE343C, 0x7893F79A, 0x35669D4C, 0x1B4217BC, 0x358CA1BB };
 
     for (int i=0; i<sizeof(nids)/sizeof(u32); i++){
-        _sh(0x1000, sctrlHENFindFirstBEQ(sctrlHENFindFunction("sceSystemMemoryManager", "SysMemUserForUser", nids[i])) + 2);
+        u32 func = sctrlHENFindFunction("sceSystemMemoryManager", "SysMemUserForUser", nids[i]);
+        if (func != 0) {
+            u32 beq = sctrlHENFindFirstBEQ(func);
+            if (beq != 0) {
+                _sh(0x1000, beq + 2);
+            }
+        }
     }
     
     // Flush Cache

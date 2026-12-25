@@ -196,8 +196,12 @@ SceModule* patchLoaderCore(void)
 
     // override the checkExec reference in the module globals
     u32 checkExec = sctrlHENFindFunction("sceLoaderCore", "LoadCoreForKernel", 0xD3353EC4);
-    u32 ref = sctrlHENFindRefInGlobals("LoadCoreForKernel", checkExec, checkExec);
-    _sw((unsigned int)KernelCheckExecFile, ref);
+    if (checkExec != 0) {
+        u32 ref = sctrlHENFindRefInGlobals("LoadCoreForKernel", checkExec, checkExec);
+        if (ref != 0) {
+            _sw((unsigned int)KernelCheckExecFile, ref);
+        }
+    }
     // Flush Cache
     sctrlFlushCache();
 
@@ -235,7 +239,7 @@ SceModule* patchLoaderCore(void)
     
     // Patch Relocation Type 7 to 0 (this makes more homebrews load)
     {
-    u32 addr = ref; // addr = mod->text_addr would also work, we generally just want it to be pointing at the code
+    u32 addr = start_addr; // just need a pointer into the module's code to scan from
     while (strcmp((char*)addr, "sceSystemModule")) addr++; // scan for this string, reloc_type comes a few fixed bytes after
     _sw(_lw(addr+0x7C), addr+0x98);
     }

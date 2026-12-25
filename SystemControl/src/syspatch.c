@@ -134,6 +134,7 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
         extern int (* _sceLoadExecVSHWithApitype)(int, const char*, struct SceKernelLoadExecVSHParam*, unsigned int);
         extern int sctrlKernelLoadExecVSHWithApitype(int apitype, const char * file, struct SceKernelLoadExecVSHParam * param);
         u32 _LoadExecVSHWithApitype = sctrlHENFindFirstJAL(sctrlHENFindFunction("sceLoadExec", "LoadExecForKernel", 0xD8320A28));
+        if (_LoadExecVSHWithApitype != 0)
         HIJACK_FUNCTION(_LoadExecVSHWithApitype, sctrlKernelLoadExecVSHWithApitype, _sceLoadExecVSHWithApitype);
 
         // Hijack exit calls

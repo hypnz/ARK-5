@@ -85,10 +85,14 @@ PspIoDrv * sctrlHENFindDriver(const char * drvname)
     unsigned int k1 = pspSdkSetK1(0);
 
     // Find Function
-    int * (* findDriver)(const char * drvname) = (void*)sctrlHENFindFirstJAL(sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForKernel", 0x8E982A74));
+    u32 findDriverAddr = sctrlHENFindFirstJAL(sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForKernel", 0x8E982A74));
 
     // Find Driver Wrapper
-    int * wrapper = findDriver(drvname);
+    int * wrapper = NULL;
+    if (findDriverAddr != 0) {
+        int * (* findDriver)(const char * drvname) = (void*)findDriverAddr;
+        wrapper = findDriver(drvname);
+    }
 
     // Search Result
     PspIoDrv * driver = NULL;

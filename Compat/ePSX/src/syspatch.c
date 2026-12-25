@@ -14,6 +14,7 @@
 #include <systemctrl_se.h>
 #include <systemctrl_ark.h>
 #include <popsdisplay.h>
+#include "compat_common.h"
 
 
 extern ARKConfig* ark_config;
@@ -297,17 +298,7 @@ void ARKVitaPopsOnSystemBootedHandler()
 {
 
     // Initialize Memory Stick Speedup Cache
-    switch (se_config->msspeed){
-        case 1:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MIN);
-            break;
-        case 2:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MED);
-            break;
-        case 3:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MAX);
-            break;
-    }
+    compat_init_mscache(se_config);
 
     if (sceKernelInitKeyConfig() == PSP_INIT_KEYCONFIG_POPS){
         // Set fake framebuffer so that plugins like cwcheat can be displayed

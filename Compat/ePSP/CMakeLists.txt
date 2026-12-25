@@ -7,7 +7,7 @@ add_compat_prx(vitacompat vita
       src/flashfs.c
       src/popspatch.c
       src/syspatch.c
-      src/vitaflash.c
+      ../common/src/vitaflash.c
       src/vitamem.c
       src/vlf.c
       payload.h

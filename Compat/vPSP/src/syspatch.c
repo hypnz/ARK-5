@@ -34,6 +34,7 @@
 #include <systemctrl.h>
 #include <systemctrl_se.h>
 #include <systemctrl_ark.h>
+#include "compat_common.h"
 
 
 extern ARKConfig* ark_config;
@@ -211,9 +212,7 @@ int AdrenalineOnModuleStart(SceModule * mod){
 
     if (strcmp(mod->modname, "sceImpose_Driver") == 0) {
         // configure inferno cache
-        se_config->iso_cache_size_kb = 32;
-        se_config->iso_cache_num = 32;
-        se_config->iso_cache_partition = 11;
+        compat_configure_inferno_cache(se_config);
         goto flush;
     }
 
@@ -236,17 +235,7 @@ flush:
 void AdrenalineOnSystemBootedHandler()
 {
     // Initialize Memory Stick Speedup Cache
-    switch (se_config->msspeed){
-        case 1:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MIN);
-            break;
-        case 2:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MED);
-            break;
-        case 3:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MAX);
-            break;
-    }
+    compat_init_mscache(se_config);
 
     // Boot Complete Action done
     sctrlFlushCache();

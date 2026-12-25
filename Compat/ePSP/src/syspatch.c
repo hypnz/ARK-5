@@ -16,6 +16,7 @@
 #include "filesystem.h"
 #include "popspatch.h"
 #include "vitamem.h"
+#include "compat_common.h"
 
 extern ARKConfig* ark_config;
 extern SEConfigARK* se_config;
@@ -144,9 +145,7 @@ int ARKVitaOnModuleStart(SceModule * mod){
             se_config->high_memory_use = HIGHMEM_FORCE_OFF;
         }
         // Configure Inferno Cache
-        se_config->iso_cache_size_kb = 32;
-        se_config->iso_cache_num = 32;
-        se_config->iso_cache_partition = 11;
+        compat_configure_inferno_cache(se_config);
         goto flush;
     }
 
@@ -162,17 +161,7 @@ flush:
 void ARKVitaOnSystemBootedHandler()
 {
     // Initialize Memory Stick Speedup Cache
-    switch (se_config->msspeed){
-        case 1:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MIN);
-            break;
-        case 2:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MED);
-            break;
-        case 3:
-            sctrlMsCacheInit("ms", MSCACHE_BUFSIZE_MAX);
-            break;
-    }
+    compat_init_mscache(se_config);
 
     // Apply Directory IO PSP Emulation
     patchFileSystemDirSyscall();

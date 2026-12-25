@@ -11,7 +11,7 @@ function(add_compat_prx PRX_NAME REBOOT_BUF_SUFFIX)
 
    target_sources(${PRX_NAME} PRIVATE ${ARG_SRC_FILES})
    target_compile_options(${PRX_NAME} PRIVATE ${COMPILE_OPS})
-   target_include_directories(${PRX_NAME} PRIVATE include ${CFWSDK}/include ${CMAKE_CURRENT_BINARY_DIR})
+   target_include_directories(${PRX_NAME} PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/../common/include ${CFWSDK}/include ${CMAKE_CURRENT_BINARY_DIR})
    target_link_directories(${PRX_NAME} PRIVATE ${CFWSDK}/libs)
    target_link_libraries(${PRX_NAME} PRIVATE
       -nostartfiles

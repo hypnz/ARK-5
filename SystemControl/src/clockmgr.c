@@ -113,7 +113,7 @@ static int applyClockEnum(u8 profile)
         sctrlHENSetSpeed(443, 221);
         return 0;
     case CPU_BUS_CLOCK_CUSTOM:
-        if (se_config.custom_cpu_clock > 0) {
+        if (se_config.custom_cpu_clock > 0 && se_config.custom_bus_clock > 0) {
             sctrlHENSetSpeed(
                 se_config.custom_cpu_clock,
                 se_config.custom_bus_clock
@@ -196,11 +196,20 @@ void clockmgrApplyProfile(int context)
 
     /* Battery-aware step-down: if enabled and battery is low,
      * override to 222/111 MHz regardless of profile — unless the
-     * profile is already at or below 222 MHz. */
+     * profile is already at or below 222 MHz.
+     *
+     * For CUSTOM profiles, check the actual custom_cpu_clock value
+     * to avoid forcing the clock UP when CUSTOM is set below 222. */
     if (se_config.battery_step_down && isBatteryLow()) {
-        if (profile != CPU_BUS_CLOCK_DEFAULT &&
-            profile != CPU_BUS_CLOCK_133 &&
-            profile != CPU_BUS_CLOCK_222) {
+        if (profile == CPU_BUS_CLOCK_CUSTOM) {
+            /* Only step down if custom speed is above 222 MHz */
+            if (se_config.custom_cpu_clock > CLOCKMGR_STEPDOWN_CPU) {
+                sctrlHENSetSpeed(CLOCKMGR_STEPDOWN_CPU, CLOCKMGR_STEPDOWN_BUS);
+                return;
+            }
+        } else if (profile != CPU_BUS_CLOCK_DEFAULT &&
+                   profile != CPU_BUS_CLOCK_133 &&
+                   profile != CPU_BUS_CLOCK_222) {
             sctrlHENSetSpeed(CLOCKMGR_STEPDOWN_CPU, CLOCKMGR_STEPDOWN_BUS);
             return;
         }

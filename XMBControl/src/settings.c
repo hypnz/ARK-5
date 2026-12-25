@@ -142,19 +142,23 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
         return 1;
     }
     else if (strncasecmp(path, "clockprofile_vsh:", 17) == 0){
-        config.clockprofile_vsh = xmbParseClockProfile(path + 17);
+        if (opt != DISABLED)
+            config.clockprofile_vsh = xmbParseClockProfile(path + 17);
         return 1;
     }
     else if (strncasecmp(path, "clockprofile_game:", 18) == 0){
-        config.clockprofile_game = xmbParseClockProfile(path + 18);
+        if (opt != DISABLED)
+            config.clockprofile_game = xmbParseClockProfile(path + 18);
         return 1;
     }
-    else if (strncasecmp(path, "clockprofile_homebrew:", 21) == 0){
-        config.clockprofile_homebrew = xmbParseClockProfile(path + 21);
+    else if (strncasecmp(path, "clockprofile_homebrew:", 22) == 0){
+        if (opt != DISABLED)
+            config.clockprofile_homebrew = xmbParseClockProfile(path + 22);
         return 1;
     }
     else if (strncasecmp(path, "clockprofile_pops:", 18) == 0){
-        config.clockprofile_pops = xmbParseClockProfile(path + 18);
+        if (opt != DISABLED)
+            config.clockprofile_pops = xmbParseClockProfile(path + 18);
         return 1;
     }
     else if (strcasecmp(path, "battery_step_down") == 0){

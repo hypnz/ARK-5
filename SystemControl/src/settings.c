@@ -133,8 +133,8 @@ static void settingsHandler(const char* path, u8 enabled){
     else if (strncasecmp(path, "clockprofile_game:", 18) == 0){ // Game clock profile
         se_config.clock_profile_game = clockmgrParseProfile(path + 18);
     }
-    else if (strncasecmp(path, "clockprofile_homebrew:", 21) == 0){ // Homebrew clock profile
-        se_config.clock_profile_homebrew = clockmgrParseProfile(path + 21);
+    else if (strncasecmp(path, "clockprofile_homebrew:", 22) == 0){ // Homebrew clock profile
+        se_config.clock_profile_homebrew = clockmgrParseProfile(path + 22);
     }
     else if (strncasecmp(path, "clockprofile_pops:", 18) == 0){ // POPS clock profile
         se_config.clock_profile_pops = clockmgrParseProfile(path + 18);

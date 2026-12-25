@@ -165,6 +165,10 @@ static int processConfigLine(char* runlevel, char* path, char* enabled){
         config.battery_step_down = opt;
         return 1;
     }
+    else if (strcasecmp(path, "exfat") == 0){
+        config.exfat = opt;
+        return 1;
+    }
     else if (strcasecmp(path, "launcher") == 0){
         config.launcher = opt;
         return 1;
@@ -354,6 +358,7 @@ void loadSettings(){
     if (config.clockprofile_homebrew > CPU_BUS_CLOCK_CUSTOM) config.clockprofile_homebrew = CPU_BUS_CLOCK_DEFAULT;
     if (config.clockprofile_pops > CPU_BUS_CLOCK_CUSTOM) config.clockprofile_pops = CPU_BUS_CLOCK_DEFAULT;
     FIX_BOOLEAN(config.battery_step_down);
+    FIX_BOOLEAN(config.exfat);
     FIX_BOOLEAN(config.overclock_cleanup);
 }
 
@@ -455,6 +460,7 @@ void saveSettings(){
         sceIoWrite(fd, line, strlen(line));
     }
     processSetting(fd, line, "battery_step_down", config.battery_step_down);
+    processSetting(fd, line, "exfat", config.exfat);
     processSetting(fd, line, "launcher", config.launcher);
     switch (config.highmem){
         case HIGHMEM_FORCE_OFF:    processSetting(fd, line, "highmem", 0); break;

@@ -142,6 +142,9 @@ static void settingsHandler(const char* path, u8 enabled){
     else if (strcasecmp(path, "battery_step_down") == 0){ // Battery-aware clock throttle
         se_config.battery_step_down = enabled;
     }
+    else if (strcasecmp(path, "exfat") == 0){ // exFAT filesystem driver
+        se_config.exfat = enabled;
+    }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;
     }

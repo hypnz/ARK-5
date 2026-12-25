@@ -233,6 +233,12 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
                 patch_qaflags();
             }
 
+            // handle exFAT filesystem support
+            if (se_config.exfat) {
+                extern int exfatDriverInit(void);
+                exfatDriverInit();
+            }
+
             // handle UMD seek and UMD speed settings
             if (se_config.umdseek || se_config.umdspeed){
                 se_config.iso_cache_type = 0;

@@ -89,6 +89,7 @@ enum{
     CLOCK_PROFILE_HOMEBREW,
     CLOCK_PROFILE_POPS,
     BATTERY_STEP_DOWN,
+    EXFAT_SUPPORT,
     WPA2_SUPPORT,
     SSL_SUPPORT,
     CERT_UPDATE,
@@ -329,6 +330,7 @@ XmbControlItem xmbitems[] =
     { CLOCK_PROFILE_HOMEBREW+PLUGINS_CONTEXT+2, 0, "Clock Profile: Homebrew", "CPU speed for homebrew applications." },
     { CLOCK_PROFILE_POPS  +PLUGINS_CONTEXT+2, 0, "Clock Profile: POPS", "CPU speed for PS1 (POPS) emulation." },
     { BATTERY_STEP_DOWN   +PLUGINS_CONTEXT+2, 0, "Battery Step-Down", "Reduce clock to 222 MHz when battery is low (<20%)." },
+    { EXFAT_SUPPORT       +PLUGINS_CONTEXT+2, 0, "exFAT Support", "Enable exFAT filesystem for microSD cards >32GB." },
     { WPA2_SUPPORT        +PLUGINS_CONTEXT+2, 0, "WPA2 Support", "Configure WPA2 cipher mode for wireless connections." },
     { SSL_SUPPORT         +PLUGINS_CONTEXT+2, 0, "SSL/TLS Mode", "Upgrade HTTPS to TLS 1.2/1.3 via binary patching (default: off)." },
     { CERT_UPDATE         +PLUGINS_CONTEXT+2, 0, "Root CA Certs", "Use updated root CA certificates for HTTPS (place certs in ARK/certs/)." },
@@ -380,6 +382,7 @@ struct {
     ITEM_OPT(clockprofile_settings), // Clock Profile: Homebrew
     ITEM_OPT(clockprofile_settings), // Clock Profile: POPS
     ITEM_OPT(boolean_settings), // Battery Step-Down
+    ITEM_OPT(boolean_settings), // exFAT Support
     ITEM_OPT(wpa2_settings), // WPA2 ( Thanks again @Moment )
     ITEM_OPT(ssl_settings), // SSL/TLS Mode
     ITEM_OPT(cert_settings), // Root CA Certificates
@@ -1477,6 +1480,7 @@ int vshGetRegistryValuePatched(u32 *option, char *name, void *arg2, int size, in
                 config.clockprofile_homebrew,
                 config.clockprofile_pops,
                 config.battery_step_down,
+                config.exfat,
                 config.wpa2,
                 config.ssl,
                 config.certs,
@@ -1573,6 +1577,7 @@ int vshSetRegistryValuePatched(u32 *option, char *name, int size, int *value)
                 &config.clockprofile_homebrew,
                 &config.clockprofile_pops,
                 &config.battery_step_down,
+                &config.exfat,
                 &config.wpa2,
                 &config.ssl,
                 &config.certs,

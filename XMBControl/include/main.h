@@ -67,6 +67,7 @@ typedef struct
     u8 clockprofile_homebrew; // cpubus_clocks enum for homebrew
     u8 clockprofile_pops; // cpubus_clocks enum for POPS
     u8 battery_step_down; // 0=off, 1=step down clock on low battery
+    u8 exfat; // 0=off, 1=exFAT filesystem support
     u8 launcher;
     u8 highmem;
     u8 mscache;

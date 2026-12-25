@@ -6,6 +6,7 @@ target_sources(stargate PRIVATE
    src/chn_iso.c
    src/gamefix.c
    src/gameprofile.c
+   src/fpspatch.c
    src/hide.c
    src/io_patch.c
    src/key_decrypt.c

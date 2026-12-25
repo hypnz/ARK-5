@@ -145,6 +145,9 @@ static void settingsHandler(const char* path, u8 enabled){
     else if (strcasecmp(path, "exfat") == 0){ // exFAT filesystem driver
         se_config.exfat = enabled;
     }
+    else if (strcasecmp(path, "fps_patch") == 0){ // 60fps patch auto-apply
+        se_config.fps_patch = enabled;
+    }
     else if (strcasecmp(path, "usbcharge") == 0){ // enable usb charging
         se_config.usbcharge = enabled;
     }

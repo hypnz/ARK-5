@@ -32,6 +32,7 @@
 
 #include "main.h"
 #include "gameprofile.h"
+#include "fpspatch.h"
 
 
 static struct {
@@ -145,6 +146,11 @@ void applyFixesByModule(SceModule* mod){
         }
     }
 
+    /* Apply 60fps patches for this module if enabled */
+    if (se_config->fps_patch) {
+        applyFpsPatchesByModule(mod, gameid);
+    }
+
     sctrlFlushCache();
 }
 
@@ -156,6 +162,11 @@ void applyFixesByGameId(){
     /* Load per-game settings profile BEFORE hardcoded fixes,
      * so compatibility fixes (cache blacklist etc.) always win. */
     loadGameProfile(gameid);
+
+    /* Apply game-ID-level 60fps patches if enabled */
+    if (se_config->fps_patch) {
+        applyFpsPatchesByGameId(gameid);
+    }
 
     // Fix TwinBee Portable when not using English or Japanese language
     if (strcasecmp("ULJM05221", gameid) == 0){

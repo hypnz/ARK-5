@@ -26,7 +26,7 @@ else()
 FetchContent_Declare(
    pspcfwsdk
    GIT_REPOSITORY https://github.com/pspdev/psp-cfw-sdk.git
-   GIT_TAG main
+   GIT_TAG 186d295b5d04907934db744bb73bb28c9269fec9  # pinned: feat(vshctrl): Add vshMountIso
    EXCLUDE_FROM_ALL
 )
 endif()

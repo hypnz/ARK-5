@@ -35,120 +35,183 @@ int (* msstorWrite)(PspIoDrvFileArg * arg, const char * data, int len) = NULL;
 SceOff (* msstorLseek)(PspIoDrvFileArg * arg, SceOff ofs, int whence) = NULL;
 int(* msstorOpen)(PspIoDrvFileArg *arg, char *file, int flags, SceMode mode) = NULL;
 
+// LRU Cache Configuration
+// 4 entries balances hit rate vs. per-entry read-ahead size:
+//   4KB total -> 4 x 1KB,  8KB -> 4 x 2KB,  16KB -> 4 x 4KB
+#define MSCACHE_NUM_ENTRIES 4
+
 // Cache Structure
 struct MsCache
 {
     char * buf;
     int bufSize;
     SceOff pos; // -1 = invalid
-    int age;
+    int age;    // LRU counter — higher = more recently used
 };
 
-// Cache Isntance
-static struct MsCache g_cache;
+// Multi-Entry Cache Array
+static struct MsCache g_caches[MSCACHE_NUM_ENTRIES];
 static PspIoDrv* hooked_drv = NULL;
 static SceUID cache_mem = -1;
 
-// Cache Size
+// Total Cache Size (external linkage, checked by init guard)
 int g_cacheSize = 0;
+
+// Per-Entry Buffer Size (read-ahead chunk per cache slot)
+static int g_entrySize = 0;
+
+// Global LRU Age Counter — monotonically increasing
+static int g_lruCounter = 0;
 
 // Check Range Overlapping
 static inline int isCacheWithinRange(SceOff pos, SceOff start, int len)
 {
     // In Range
     if(pos >= start && pos < start + len) return 1;
-    
+
     // Out of Range
     return 0;
 }
 
-// Get Hit Cache
+// Get Hit Cache — scan all entries, return first hit, update LRU age
 static struct MsCache * getHitCache(SceOff pos, int len)
 {
-    // Valid Position
-    if(g_cache.pos != -1)
+    int i;
+    for(i = 0; i < MSCACHE_NUM_ENTRIES; i++)
     {
-        // In Range
-        if(isCacheWithinRange(pos, g_cache.pos, g_cache.bufSize) && isCacheWithinRange(pos+len-1, g_cache.pos, g_cache.bufSize))
+        // Valid Position
+        if(g_caches[i].pos != -1)
         {
-            // Return Cache Reference
-            return &g_cache;
+            // In Range — both start and end of request must be within cached region
+            if(isCacheWithinRange(pos, g_caches[i].pos, g_caches[i].bufSize) &&
+               isCacheWithinRange(pos + len - 1, g_caches[i].pos, g_caches[i].bufSize))
+            {
+                // Update LRU age — this entry was just accessed
+                g_caches[i].age = ++g_lruCounter;
+
+                // Return Cache Reference
+                return &g_caches[i];
+            }
         }
     }
-    
-    // Invalid Position
+
+    // No Hit
     return NULL;
 }
 
-// Disable Cache
+// Get LRU Cache Entry — return the entry with the lowest age for eviction
+static struct MsCache * getLRUCache(void)
+{
+    struct MsCache * lru = &g_caches[0];
+    int i;
+
+    for(i = 1; i < MSCACHE_NUM_ENTRIES; i++)
+    {
+        // Invalid entries are preferred for eviction (free slots)
+        if(g_caches[i].pos == -1)
+        {
+            return &g_caches[i];
+        }
+
+        // Otherwise pick the entry with the lowest age
+        if(g_caches[i].age < lru->age)
+        {
+            lru = &g_caches[i];
+        }
+    }
+
+    // Also check if first entry is invalid (skipped by loop starting at 1)
+    if(lru->pos != -1 && g_caches[0].pos == -1)
+    {
+        return &g_caches[0];
+    }
+
+    return lru;
+}
+
+// Disable Cache Entry
 static void disableCache(struct MsCache * cache)
 {
     cache->pos = -1;
     cache->bufSize = 0;
 }
 
-// Disable Cache within Range
+// Disable All Cache Entries
+static void disableAllCaches(void)
+{
+    int i;
+    for(i = 0; i < MSCACHE_NUM_ENTRIES; i++)
+    {
+        disableCache(&g_caches[i]);
+    }
+}
+
+// Disable Cache Entries within Range — only invalidate entries that overlap
 static void disableCacheWithinRange(SceOff pos, int len)
 {
-    // Valid Position
-    if(g_cache.pos != -1)
+    int i;
+    for(i = 0; i < MSCACHE_NUM_ENTRIES; i++)
     {
-        // Hits our Cache Region
-        if (!(pos + len <= g_cache.pos || pos >= g_cache.pos + g_cache.bufSize))
+        // Valid Position
+        if(g_caches[i].pos != -1)
         {
-            // Disable Cache
-            disableCache(&g_cache);
+            // Hits our Cache Region (ranges overlap check)
+            if(!(pos + len <= g_caches[i].pos || pos >= g_caches[i].pos + g_caches[i].bufSize))
+            {
+                // Disable this entry
+                disableCache(&g_caches[i]);
+            }
         }
     }
 }
 
-// sceIoRead Hook
+// sceIoRead Hook — multi-entry LRU read cache
 static int msstorReadCache(PspIoDrvFileArg * arg, char * data, int len)
 {
     // Result
     int result = 0;
-    
+
     // Read Length
     int read_len = 0;
-    
+
     // Get Position in File
     SceOff pos = msstorLseek(arg, 0, PSP_SEEK_CUR);
-    
+
     // Get Hit Cache
     struct MsCache * cache = getHitCache(pos, len);
-    
+
     // Found Cached Portion of File
     if(cache != NULL)
     {
         // Calculate Buffered File Content Size
         read_len = MIN(len, cache->pos + cache->bufSize - pos);
-        
+
         // Copy Buffered Data
         memcpy(data, cache->buf + pos - cache->pos, read_len);
-        
+
         // Set Result
         result = read_len;
-        
+
         // Move Position in File
         msstorLseek(arg, pos + result, PSP_SEEK_SET);
 
     }
-    
+
     // No Cache available
     else
     {
-        // Get Global Cache
-        cache = &g_cache;
-        
-        // Requested Length fits into Cache
-        if(len <= g_cacheSize)
+        // Requested Length fits into a single cache entry
+        if(len <= g_entrySize)
         {
-            // Disable Cache
+            // Pick the LRU entry for eviction
+            cache = getLRUCache();
+
+            // Disable it before reuse
             disableCache(cache);
-            
-            // Read Data
-            result = msstorRead(arg, cache->buf, g_cacheSize);
-            
+
+            // Read Data — read-ahead fills the entire entry buffer
+            result = msstorRead(arg, cache->buf, g_entrySize);
+
             // Read Success
             if(result > 0)
             {
@@ -156,52 +219,55 @@ static int msstorReadCache(PspIoDrvFileArg * arg, char * data, int len)
                 read_len = result;
                 // Only give the Caller the Data he wants
                 result = MIN(len, result);
-                
-                // Copy Data into Cache
+
+                // Copy Data into output
                 memcpy(data, cache->buf, result);
-                
+
                 // Copy File Position into Cache
                 cache->pos = pos;
-                
+
                 // Copy Cache Buffer Size into Cache
                 cache->bufSize = read_len;
-                
-                // Forward Call
+
+                // Update LRU age
+                cache->age = ++g_lruCounter;
+
+                // Forward seek to expected position
                 msstorLseek(arg, pos + result, PSP_SEEK_SET);
             }
         }
-        
-        // Too big to cache...
+
+        // Too big to fit in one cache entry...
         else
         {
-            // Forward Call
+            // Forward Call — bypass cache entirely
             result = msstorRead(arg, data, len);
         }
     }
-    
+
     // Return Result
     return result;
 }
 
-// sceIoWrite Hook
+// sceIoWrite Hook — only invalidate overlapping entries
 static int msstorWriteCache(PspIoDrvFileArg * arg, const char * data, int len)
 {
     // Get Position in File
     SceOff pos = msstorLseek(arg, 0, PSP_SEEK_CUR);
-    
-    // Disable Cache in Range
+
+    // Disable Cache Entries in Range
     disableCacheWithinRange(pos, len);
-    
+
     // Forward Call
     return msstorWrite(arg, data, len);
 }
 
-// sceIoOpen Hook
+// sceIoOpen Hook — new file descriptor, invalidate all entries
 static int msstorOpenCache(PspIoDrvFileArg * arg, char * file, int flags, SceMode mode)
 {
     // New File = New Cache
-    disableCache(&g_cache);
-    
+    disableAllCaches();
+
     // Forward Call
     return msstorOpen(arg, file, flags, mode);
 }
@@ -209,109 +275,109 @@ static int msstorOpenCache(PspIoDrvFileArg * arg, char * file, int flags, SceMod
 static int (*msstorIoIoctl)(PspIoDrvFileArg *arg, unsigned int cmd, void *indata, int inlen, void *outdata, int outlen);
 static int msstorIoIoctlCache(PspIoDrvFileArg *arg, unsigned int cmd, void *indata, int inlen, void *outdata, int outlen)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoIoctl(arg, cmd, indata, inlen, outdata, outlen);
 }
 
 static int (*msstorIoRemove)(PspIoDrvFileArg *arg, const char *name);
 static int msstorIoRemoveCache(PspIoDrvFileArg *arg, const char *name)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoRemove(arg, name);
 }
 
 static int (*msstorIoMkdir)(PspIoDrvFileArg *arg, const char *name, SceMode mode);
 static int msstorIoMkdirCache(PspIoDrvFileArg *arg, const char *name, SceMode mode)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoMkdir(arg, name, mode);
 }
 
 static int (*msstorIoRmdir)(PspIoDrvFileArg *arg, const char *name);
 static int msstorIoRmdirCache(PspIoDrvFileArg *arg, const char *name)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoRmdir(arg, name);
 }
 
 static int (*msstorIoDopen)(PspIoDrvFileArg *arg, const char *dirname);
 static int msstorIoDopenCache(PspIoDrvFileArg *arg, const char *dirname)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoDopen(arg, dirname);
 }
 
 static int (*msstorIoDclose)(PspIoDrvFileArg *arg);
 static int msstorIoDcloseCache(PspIoDrvFileArg *arg)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoDclose(arg);
 }
 
 static int (*msstorIoDread)(PspIoDrvFileArg *arg, SceIoDirent *dir);
 static int msstorIoDreadCache(PspIoDrvFileArg *arg, SceIoDirent *dir)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoDread(arg, dir);
 }
 
 static int (*msstorIoGetstat)(PspIoDrvFileArg *arg, const char *file, SceIoStat *stat);
 static int msstorIoGetstatCache(PspIoDrvFileArg *arg, const char *file, SceIoStat *stat)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoGetstat(arg, file, stat);
 }
 
 static int (*msstorIoChstat)(PspIoDrvFileArg *arg, const char *file, SceIoStat *stat, int bits);
 static int msstorIoChstatCache(PspIoDrvFileArg *arg, const char *file, SceIoStat *stat, int bits)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoChstat(arg, file, stat, bits);
 }
 
 static int (*msstorIoRename)(PspIoDrvFileArg *arg, const char *oldname, const char *newname);
 static int msstorIoRenameCache(PspIoDrvFileArg *arg, const char *oldname, const char *newname)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoRename(arg, oldname, newname);
 }
 
 static int (*msstorIoChdir)(PspIoDrvFileArg *arg, const char *dir);
 static int msstorIoChdirCache(PspIoDrvFileArg *arg, const char *dir)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoChdir(arg, dir);
 }
 
 static int (*msstorIoMount)(PspIoDrvFileArg *arg);
 static int msstorIoMountCache(PspIoDrvFileArg *arg)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoMount(arg);
 }
 
 static int (*msstorIoUmount)(PspIoDrvFileArg *arg);
 static int msstorIoUmountCache(PspIoDrvFileArg *arg)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoUmount(arg);
 }
 
 static int (*msstorIoDevctl)(PspIoDrvFileArg *arg, const char *devname, unsigned int cmd, void *indata, int inlen, void *outdata, int outlen);
 static int msstorIoDevctlCache(PspIoDrvFileArg *arg, const char *devname, unsigned int cmd, void *indata, int inlen, void *outdata, int outlen)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoDevctl(arg, devname, cmd, indata, inlen, outdata, outlen);
 }
 
 static int (*msstorIoUnk21)(PspIoDrvFileArg *arg);
 static int msstorIoUnk21Cache(PspIoDrvFileArg *arg)
 {
-    disableCache(&g_cache);
+    disableAllCaches();
     return msstorIoUnk21(arg);
 }
 
-// Initialize "ms" Driver Cache
+// Initialize "ms" Driver Cache — Multi-Entry LRU
 int sctrlMsCacheInit(const char* driver, int cache_size)
 {
 
@@ -339,42 +405,63 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
         }
         sceKernelFreePartitionMemory(cache_mem);
         cache_mem = -1;
-        g_cache.buf = NULL;
-        g_cache.bufSize = 0;
+        // Clear all entry buffer pointers
+        {
+            int i;
+            for(i = 0; i < MSCACHE_NUM_ENTRIES; i++)
+            {
+                g_caches[i].buf = NULL;
+                g_caches[i].bufSize = 0;
+            }
+        }
+        g_cacheSize = 0;
+        g_entrySize = 0;
         return 0;
     }
 
     if (g_cacheSize > 0) return 0; // cache already on
     if (sceKernelInitKeyConfig() == PSP_INIT_KEYCONFIG_POPS) return 0; // not needed on POPS
-    
+
     // Find Driver
     PspIoDrv * pdrv = sctrlHENFindDriver(driver);
-    
+
     // Driver unavailable
     if(pdrv == NULL) return -1;
-    
-    // Allocate Memory
+
+    // Allocate Memory — same total size, subdivided across entries
+    // Add 64 bytes for alignment padding
     SceUID memid = sceKernelAllocPartitionMemory(1, "MsStorCache", PSP_SMEM_High, cache_size + 64, NULL);
     cache_mem = memid;
-    
+
     // Allocation failed
     if(memid < 0) return -3;
-    
+
     // Get Memory Pointer
-    g_cache.buf = sceKernelGetBlockHeadAddr(memid);
-    
+    char * raw_buf = sceKernelGetBlockHeadAddr(memid);
+
     // Couldn't fetch Pointer
-    if(g_cache.buf == NULL) return -4;
-    
+    if(raw_buf == NULL) return -4;
+
     // Align Buffer to 64 Byte
-    g_cache.buf = (void *)(((unsigned int)g_cache.buf & (~(64-1))) + 64);
-    
-    // Set Cache Size
+    char * aligned_buf = (char *)(((unsigned int)raw_buf & (~(64-1))) + 64);
+
+    // Set Cache Sizes
     g_cacheSize = cache_size;
-    
-    // Disable Cache
-    disableCache(&g_cache);
-    
+    g_entrySize = cache_size / MSCACHE_NUM_ENTRIES;
+    g_lruCounter = 0;
+
+    // Initialize all cache entries — subdivide buffer equally
+    {
+        int i;
+        for(i = 0; i < MSCACHE_NUM_ENTRIES; i++)
+        {
+            g_caches[i].buf = aligned_buf + (i * g_entrySize);
+            g_caches[i].bufSize = 0;
+            g_caches[i].pos = -1;
+            g_caches[i].age = 0;
+        }
+    }
+
     // Fetch Driver Functions
     hooked_drv = pdrv;
     msstorRead = pdrv->funcs->IoRead;
@@ -396,7 +483,7 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
     msstorIoUmount = pdrv->funcs->IoUmount;
     msstorIoDevctl = pdrv->funcs->IoDevctl;
     msstorIoUnk21 = pdrv->funcs->IoUnk21;
-    
+
     // Hook Driver Functions
     if (msstorRead) pdrv->funcs->IoRead = msstorReadCache;
     if (msstorWrite) pdrv->funcs->IoWrite = msstorWriteCache;
@@ -416,7 +503,7 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
     if (msstorIoUmount) pdrv->funcs->IoUmount = msstorIoUmountCache;
     if (msstorIoDevctl) pdrv->funcs->IoDevctl = msstorIoDevctlCache;
     if (msstorIoUnk21) pdrv->funcs->IoUnk21 = msstorIoUnk21Cache;
-    
+
     // Return Success
     return 0;
 }
@@ -425,7 +512,6 @@ int sctrlMsCacheInit(const char* driver, int cache_size)
 // call @SystemControl:SystemCtrlPrivate,0x657301D9@
 void msstorCacheDisable(void)
 {
-    // Disable Cache
-    disableCache(&g_cache);
+    // Disable All Cache Entries
+    disableAllCaches();
 }
-

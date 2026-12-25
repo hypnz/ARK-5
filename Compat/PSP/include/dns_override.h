@@ -20,10 +20,10 @@
  *   2. Built-in defaults: hardcoded mappings for major fan servers
  *      (PS Rewired, AG Racing Foundation, MOHH Revival, etc.)
  *
- * This module hooks sceNetResolverStartNtoA as an IMPORT in the
- * sceNet_Service module (the kernel-side network service that games
- * use for DNS resolution).  The import hooking follows the same
- * proven pattern as cert_update.c.
+ * This module hooks sceNetResolverStartNtoA, preferring an EXPORT
+ * hook (via HIJACK_FUNCTION) on sceNetResolver_Service, which
+ * intercepts all callers.  Triggered when sceNetApctl_Library loads,
+ * which guarantees the resolver is already available.
  *
  * Anti-brick protections:
  *   - Module pointer validation (NULL, text_addr, text_size)
@@ -85,7 +85,8 @@
 /**
  * Install DNS override hooks in the network resolver.
  *
- * Called from syspatch.c when the sceNet_Service module loads and
+ * Called from syspatch.c when sceNetApctl_Library loads (which
+ * guarantees sceNetResolver_Service is already loaded) and
  * the DNS override feature is enabled in settings.
  *
  * Loads override entries from:
@@ -94,10 +95,11 @@
  *
  * Then hooks sceNetResolverStartNtoA to intercept DNS lookups.
  *
- * @param net_mod   Pointer to sceNet_Service module descriptor
+ * @param net_mod   Pointer to sceNet_Service module descriptor (may be
+ *                  NULL — Strategy 2 export hook will still be tried)
  *
  * Returns:
- *    1   hook installed successfully
+ *   >0   hook installed successfully (number of override entries loaded)
  *    0   no hook installed (safe fallback — original resolver used)
  *   <0   validation error (safe fallback)
  *

@@ -7,8 +7,8 @@
  *
  * Hook target:
  *   sceNetResolverStartNtoA (NID 0x224C5F44) in "sceNetResolver" library,
- *   imported by game modules.  We hook the import in sceNet_Service
- *   (the kernel-side network service module) so ALL games benefit.
+ *   imported by game modules.  We hook the export in sceNetResolver_Service
+ *   (via HIJACK_FUNCTION) so ALL callers benefit.
  *
  * Override table:
  *   Static array of hostname→IP pairs, populated at init from:
@@ -60,7 +60,7 @@ static int (*g_orig_ResolverStartNtoA)(int, const char *, void *, unsigned int, 
 static int dns_stricmp(const char *a, const char *b)
 {
     while (*a && *b) {
-        char ca = *a, cb = *b;
+        unsigned char ca = (unsigned char)*a, cb = (unsigned char)*b;
         if (ca >= 'A' && ca <= 'Z') ca += 32;
         if (cb >= 'A' && cb <= 'Z') cb += 32;
         if (ca != cb) return ca - cb;
@@ -83,7 +83,7 @@ static int validate_module(SceModule *mod, u32 min_text)
 {
     if (mod == NULL)
         return 0;
-    if (mod->text_addr == 0 || mod->text_addr < 0x08800000)
+    if (mod->text_addr == 0 || mod->text_addr < 0x88000000)
         return 0;
     if (mod->text_size < min_text)
         return 0;
@@ -95,8 +95,10 @@ static int validate_module(SceModule *mod, u32 min_text)
  */
 static int validate_func_addr(u32 addr)
 {
-    /* Must be in kernel space */
-    if ((addr & 0x80000000) == 0)
+    if (addr == 0)
+        return 0;
+    /* Must be in kernel space (consistent with IS_KERNEL_ADDR macro) */
+    if (!IS_KERNEL_ADDR(addr))
         return 0;
     /* Must be word-aligned */
     if (addr & 3)
@@ -239,38 +241,38 @@ static void dns_load_defaults(void)
     /* ---- PS Rewired (67.222.156.250) ---- */
     /* Multi-game server hub: PS2, PSP, PS3 emulated servers */
 
-    if (!parse_ipv4("67.222.156.250", &ip)) return;
+    if (parse_ipv4("67.222.156.250", &ip)) {
+        /* SOCOM Fireteam Bravo */
+        dns_add_entry("socompsp-prod.muis.pdonline.scea.com", ip);
+        dns_add_entry("socomftb.online.scee.com", ip);
 
-    /* SOCOM Fireteam Bravo */
-    dns_add_entry("socompsp-prod.muis.pdonline.scea.com", ip);
-    dns_add_entry("socomftb.online.scee.com", ip);
+        /* SOCOM Fireteam Bravo Public Beta */
+        dns_add_entry("socompsp-pubeta.muis.pdonline.scea.com", ip);
 
-    /* SOCOM Fireteam Bravo Public Beta */
-    dns_add_entry("socompsp-pubeta.muis.pdonline.scea.com", ip);
+        /* SOCOM Fireteam Bravo 2 */
+        dns_add_entry("socomftb2.online.scee.com", ip);
+        dns_add_entry("socomftb2.psp.online.scea.com", ip);
 
-    /* SOCOM Fireteam Bravo 2 */
-    dns_add_entry("socomftb2.online.scee.com", ip);
-    dns_add_entry("socomftb2.psp.online.scea.com", ip);
+        /* SOCOM Tactical Strike */
+        dns_add_entry("socomtacticspsp.online.scee.com", ip);
+        dns_add_entry("socomtactics.psp.online.scea.com", ip);
 
-    /* SOCOM Tactical Strike */
-    dns_add_entry("socomtacticspsp.online.scee.com", ip);
-    dns_add_entry("socomtactics.psp.online.scea.com", ip);
+        /* Syphon Filter: Dark Mirror */
+        dns_add_entry("syphonfilterdm-prod.pdonline.scea.com", ip);
 
-    /* Syphon Filter: Dark Mirror */
-    dns_add_entry("syphonfilterdm-prod.pdonline.scea.com", ip);
-
-    /* Ratchet & Clank: Size Matters (uses PS Rewired DNS too) */
-    /* No specific hostname known — game uses DNAS/matchmaking */
+        /* Ratchet & Clank: Size Matters (uses PS Rewired DNS too) */
+        /* No specific hostname known — game uses DNAS/matchmaking */
+    }
 
     /* ---- AG Racing Foundation (147.135.213.57) ---- */
     /* WipEout Pulse, WipEout 2048, WipEout HD, MotorStorm: Arctic Edge */
 
-    if (!parse_ipv4("147.135.213.57", &ip)) return;
-
-    /* WipEout Pure */
-    dns_add_entry("hub.psnexus.net", ip);
-    dns_add_entry("ingame.scea.com", ip);
-    dns_add_entry("wipeoutpurepsp.scej-online.jp", ip);
+    if (parse_ipv4("147.135.213.57", &ip)) {
+        /* WipEout Pure */
+        dns_add_entry("hub.psnexus.net", ip);
+        dns_add_entry("ingame.scea.com", ip);
+        dns_add_entry("wipeoutpurepsp.scej-online.jp", ip);
+    }
 
     /* ---- MOHH Revival Project (81.49.107.142) ---- */
     /* Medal of Honor: Heroes */
@@ -282,10 +284,10 @@ static void dns_load_defaults(void)
 
     /* ---- Sega Rally Revo (146.190.205.197) ---- */
 
-    if (!parse_ipv4("146.190.205.197", &ip)) return;
-
-    dns_add_entry("sega-rally-psp.lsg.mmp3.demonware.net", ip);
-    dns_add_entry("sega-rally-psp.auth.mmp3.demonware.net", ip);
+    if (parse_ipv4("146.190.205.197", &ip)) {
+        dns_add_entry("sega-rally-psp.lsg.mmp3.demonware.net", ip);
+        dns_add_entry("sega-rally-psp.auth.mmp3.demonware.net", ip);
+    }
 
     /* ---- EA Hub / OpenSpy (eahub.eu → resolve separately) ---- */
     /* EA games use *.ea.com hostnames.  The fan community runs
@@ -309,13 +311,10 @@ static void dns_load_defaults(void)
      */
 
     /* ---- OutRun 2006: Coast 2 Coast (45.7.228.197) ---- */
-
-    if (!parse_ipv4("45.7.228.197", &ip)) return;
-
     /* OutRun 2006 uses GameSpy for matchmaking.  The specific
      * hostnames depend on the game's region, but the community
      * DNS at 45.7.228.197 handles all of them.  Add specific
-     * hostnames if known:
+     * hostnames via the config file:
      *   outrun2006.master.gamespy.com=45.7.228.197
      *   outrun2006.available.gamespy.com=45.7.228.197
      */
@@ -351,7 +350,7 @@ static int dns_load_config(void)
         return 0;
 
     int dir_len = strlen(ark_config->arkpath);
-    if (dir_len == 0 || dir_len + sizeof(DNS_CONFIG_FILENAME) >= DNS_PATH_MAX)
+    if (dir_len == 0 || dir_len + 1 + sizeof(DNS_CONFIG_FILENAME) > DNS_PATH_MAX)
         return 0;
 
     memcpy(filepath, ark_config->arkpath, dir_len);
@@ -469,16 +468,15 @@ static int hook_ResolverStartNtoA(int rid, const char *hostname,
 /**
  * Install DNS override hooks.
  *
- * Uses ARK-5's import hooking pattern: find the sceNetResolverStartNtoA
- * import stub in the target module and redirect it to our hook.
+ * Two strategies, tried in order:
+ *   1. Import hooking: redirect the sceNetResolverStartNtoA import
+ *      stub in sceNet_Service (if available).
+ *   2. Export hooking: HIJACK_FUNCTION on the resolver module's
+ *      export.  This is the preferred path — it hooks all callers
+ *      regardless of which module imports the resolver.
  *
- * We hook the import in the game module that calls the resolver.
- * Since different games import the resolver differently, we hook
- * it in sceNet_Service (the kernel network service) which is the
- * common path for all games.
- *
- * If sceNet_Service doesn't import sceNetResolver, we try hooking
- * the resolver export directly using HIJACK_FUNCTION.
+ * Called when sceNetApctl_Library loads, which guarantees the
+ * resolver module is already loaded.
  */
 static int install_resolver_hook(SceModule *net_mod)
 {
@@ -486,10 +484,11 @@ static int install_resolver_hook(SceModule *net_mod)
     u32 instr;
     u32 j_target;
 
+    /* Strategy 1: Hook the import of sceNetResolverStartNtoA in net_mod.
+     * Skip if net_mod is NULL (sceNet_Service not found). */
     if (net_mod == NULL)
-        return 0;
+        goto strategy2;
 
-    /* Strategy 1: Hook the import of sceNetResolverStartNtoA in this module */
     import_addr = sctrlFindImportByNID(
         net_mod,
         "sceNetResolver",           /* library name */
@@ -498,7 +497,7 @@ static int install_resolver_hook(SceModule *net_mod)
 
     if (import_addr != 0) {
         /* Verify this is a MIPS J instruction (opcode bits [31:26] = 0x02) */
-        instr = *(u32 *)import_addr;
+        instr = _lw(import_addr);
         if ((instr >> 26) != 0x02) {
             /* Not a jump — unexpected stub format */
             return 0;
@@ -523,7 +522,8 @@ static int install_resolver_hook(SceModule *net_mod)
     }
 
     /* Strategy 2: Hook the resolver export directly.
-     * Find sceNetResolverStartNtoA in the sceNetResolver_Library module. */
+     * Find sceNetResolverStartNtoA in the sceNetResolver_Service module. */
+strategy2:
     {
         u32 func_addr = sctrlHENFindFunction(
             "sceNetResolver_Service",  /* module name */
@@ -553,8 +553,10 @@ int patchDnsOverride(SceModule *net_mod)
     if (g_dns_hooks > 0)
         return g_dns_status;
 
-    /* Validate module */
-    if (!validate_module(net_mod, DNS_NET_MIN_TEXT_SIZE))
+    /* Validate module (if available — net_mod may be NULL when
+     * sceNet_Service is not found, in which case Strategy 2
+     * will try the export hook directly) */
+    if (net_mod != NULL && !validate_module(net_mod, DNS_NET_MIN_TEXT_SIZE))
         return -1;
 
     /* Step 1: Load built-in default mappings */
@@ -574,22 +576,24 @@ int patchDnsOverride(SceModule *net_mod)
         return g_dns_status;
     }
 
-    /* Hook installation failed — try hooking via game modules.
-     * Some games import sceNetResolver directly instead of going
-     * through sceNet_Service.  We'll handle those in the module
-     * load callback in syspatch.c if needed. */
+    /* Hook installation failed.  Both strategies were tried:
+     * Strategy 1 (import hook) and Strategy 2 (export hook via
+     * HIJACK_FUNCTION).  The original resolver remains active. */
     g_dns_status = 0;
     return 0;
 }
 
 void dns_override_cleanup(void)
 {
-    /* Note: code patches persist until reboot.
-     * We just clear our bookkeeping state. */
+    /* Note: code patches (REDIRECT_FUNCTION / HIJACK_FUNCTION) persist
+     * until reboot.  The hook is still active in code memory, so we must
+     * NOT null g_orig_ResolverStartNtoA — the hook needs it to fall
+     * through to the original resolver.  Clearing the lookup table is
+     * enough: the hook will find no overrides and pass everything through. */
     g_dns_count = 0;
     g_dns_status = 0;
-    g_dns_hooks = 0;
-    g_orig_ResolverStartNtoA = NULL;
+    /* g_dns_hooks and g_orig_ResolverStartNtoA intentionally preserved —
+     * hooks are still patched in code memory and must remain callable. */
 }
 
 int dns_override_get_status(void)

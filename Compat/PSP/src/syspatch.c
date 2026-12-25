@@ -334,6 +334,15 @@ int ARKPSPOnModuleStart(SceModule * mod){
         if (se_config->wpa2){
             patchSceNetWpa2(mod, se_config->wpa2);
         }
+        if (se_config->dns) {
+            /* DNS override: hook resolver now that all network modules
+             * are loaded.  sceNetApctl_Library loads after sceNet_Service
+             * and sceNetResolver_Service, guaranteeing the resolver is
+             * available for hooking.  Same pattern as SSL: trigger on a
+             * later module, find the target by name. */
+            SceModule *net_mod = (SceModule *)sceKernelFindModuleByName("sceNet_Service");
+            patchDnsOverride(net_mod);
+        }
         goto flush;
     }
 
@@ -368,22 +377,6 @@ int ARKPSPOnModuleStart(SceModule * mod){
         goto flush;
     }
 
-    /*
-     * DNS override: when sceNet_Service loads, hook the resolver to
-     * redirect dead Sony game server hostnames to fan-run replacements.
-     *
-     * We trigger on sceNet_Service because it loads the resolver and is
-     * present in every game that does network I/O.
-     *
-     * Anti-brick: patchDnsOverride validates module before patching.
-     * On ANY failure, the original resolver remains active.
-     */
-    if (strcmp(mod->modname, "sceNet_Service") == 0) {
-        if (se_config->dns) {
-            patchDnsOverride(mod);
-        }
-        goto flush;
-    }
 
     if (strcmp(mod->modname, "vsh_module") == 0){
         if (se_config->umdregion){

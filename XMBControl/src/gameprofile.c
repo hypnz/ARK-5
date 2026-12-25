@@ -54,8 +54,10 @@ int hasGameProfile(const char* gameid){
         return 0;
 
     char path[ARK_PATH_SIZE];
-    snprintf(path, sizeof(path), "%s%s%s%s",
+    int n = snprintf(path, sizeof(path), "%s%s%s%s",
              ark_config.arkpath, PROFILE_DIR, gameid, PROFILE_EXT);
+    if (n < 0 || (unsigned)n >= sizeof(path))
+        return 0; /* Path too long */
 
     SceIoStat stat;
     return (sceIoGetstat(path, &stat) >= 0);
@@ -90,13 +92,17 @@ int saveGameProfile(const char* gameid){
 
     /* Ensure GAMEPROFILES directory exists */
     char dirpath[ARK_PATH_SIZE];
-    snprintf(dirpath, sizeof(dirpath), "%s%s", ark_config.arkpath, PROFILE_DIR);
+    int nd = snprintf(dirpath, sizeof(dirpath), "%s%s", ark_config.arkpath, PROFILE_DIR);
+    if (nd < 0 || (unsigned)nd >= sizeof(dirpath))
+        return -4; /* Path too long */
     sceIoMkdir(dirpath, 0777); /* Ignore error if already exists */
 
     /* Build profile path */
     char path[ARK_PATH_SIZE];
-    snprintf(path, sizeof(path), "%s%s%s%s",
+    int np = snprintf(path, sizeof(path), "%s%s%s%s",
              ark_config.arkpath, PROFILE_DIR, gameid, PROFILE_EXT);
+    if (np < 0 || (unsigned)np >= sizeof(path))
+        return -5; /* Path too long */
 
     int fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd < 0)
@@ -121,6 +127,19 @@ int saveGameProfile(const char* gameid){
         case CPU_BUS_CLOCK_403: writeProfileSetting(fd, line, "cpuclock:403", 1); break;
         case CPU_BUS_CLOCK_423: writeProfileSetting(fd, line, "cpuclock:423", 1); break;
         case CPU_BUS_CLOCK_443: writeProfileSetting(fd, line, "cpuclock:443", 1); break;
+        case CPU_BUS_CLOCK_CUSTOM:
+            /* Write custom CPU and bus clock values */
+            if (se_config.custom_cpu_clock > 0){
+                snprintf(line, LINE_BUFFER_SIZE, "always, cpuclock:%d, on\n",
+                         (int)se_config.custom_cpu_clock);
+                sceIoWrite(fd, line, strlen(line));
+            }
+            if (se_config.custom_bus_clock > 0){
+                snprintf(line, LINE_BUFFER_SIZE, "always, busclock:%d, on\n",
+                         (int)se_config.custom_bus_clock);
+                sceIoWrite(fd, line, strlen(line));
+            }
+            break;
         default: break; /* Don't write if default */
     }
     switch (config.overclock_table){
@@ -189,8 +208,10 @@ int deleteGameProfile(const char* gameid){
         return -1;
 
     char path[ARK_PATH_SIZE];
-    snprintf(path, sizeof(path), "%s%s%s%s",
+    int n = snprintf(path, sizeof(path), "%s%s%s%s",
              ark_config.arkpath, PROFILE_DIR, gameid, PROFILE_EXT);
+    if (n < 0 || (unsigned)n >= sizeof(path))
+        return -2; /* Path too long */
 
     return sceIoRemove(path);
 }

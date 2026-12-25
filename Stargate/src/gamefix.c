@@ -153,6 +153,10 @@ void applyFixesByGameId(){
     // Obtain game ID for other patches
     char* gameid = reboot_config->game_id;
 
+    /* Load per-game settings profile BEFORE hardcoded fixes,
+     * so compatibility fixes (cache blacklist etc.) always win. */
+    loadGameProfile(gameid);
+
     // Fix TwinBee Portable when not using English or Japanese language
     if (strcasecmp("ULJM05221", gameid) == 0){
         utilityGetParam = (void*)sctrlHENFindFunction("sceUtility_Driver", "sceUtility", 0xA5DA2406);
@@ -193,7 +197,4 @@ void applyFixesByGameId(){
             }
         }
     }
-
-    /* Load per-game settings profile (overrides global config) */
-    loadGameProfile(gameid);
 }

@@ -100,10 +100,13 @@ static void applyProfileSetting(const char* key, int enabled){
     }
     /* Overclock table */
     else if (strncasecmp(key, "overclockvalues:", 16) == 0){
-        const char* val = key + 16;
-        if (strcasecmp(val, "auto") == 0)        se_config->overclock_table = 0;
-        else if (strcasecmp(val, "table1") == 0) se_config->overclock_table = 1;
-        else if (strcasecmp(val, "table2") == 0) se_config->overclock_table = 2;
+        if (enabled){
+            const char* val = key + 16;
+            if (strcasecmp(val, "auto") == 0)        se_config->overclock_table = 0;
+            else if (strcasecmp(val, "table1") == 0) se_config->overclock_table = 1;
+            else if (strcasecmp(val, "table2") == 0) se_config->overclock_table = 2;
+        }
+        else se_config->overclock_table = 0;
     }
     else if (strcasecmp(key, "overclock_cleanup") == 0){
         se_config->overclock_cleanup = enabled;
@@ -113,16 +116,19 @@ static void applyProfileSetting(const char* key, int enabled){
         se_config->clockmgr_enabled = enabled;
     }
     else if (strncasecmp(key, "clockprofile_game:", 18) == 0){
-        const char* val = key + 18;
-        if (strcasecmp(val, "default") == 0)     se_config->clock_profile_game = CPU_BUS_CLOCK_DEFAULT;
-        else if (strcmp(val, "133") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_133;
-        else if (strcmp(val, "222") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_222;
-        else if (strcmp(val, "333") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_333;
-        else if (strcmp(val, "383") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_383;
-        else if (strcmp(val, "403") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_403;
-        else if (strcmp(val, "423") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_423;
-        else if (strcmp(val, "443") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_443;
-        else if (strcasecmp(val, "custom") == 0) se_config->clock_profile_game = CPU_BUS_CLOCK_CUSTOM;
+        if (enabled){
+            const char* val = key + 18;
+            if (strcasecmp(val, "default") == 0)     se_config->clock_profile_game = CPU_BUS_CLOCK_DEFAULT;
+            else if (strcmp(val, "133") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_133;
+            else if (strcmp(val, "222") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_222;
+            else if (strcmp(val, "333") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_333;
+            else if (strcmp(val, "383") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_383;
+            else if (strcmp(val, "403") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_403;
+            else if (strcmp(val, "423") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_423;
+            else if (strcmp(val, "443") == 0)         se_config->clock_profile_game = CPU_BUS_CLOCK_443;
+            else if (strcasecmp(val, "custom") == 0) se_config->clock_profile_game = CPU_BUS_CLOCK_CUSTOM;
+        }
+        else se_config->clock_profile_game = CPU_BUS_CLOCK_DEFAULT;
     }
     else if (strcasecmp(key, "battery_step_down") == 0){
         se_config->battery_step_down = enabled;
@@ -293,13 +299,19 @@ int loadGameProfile(const char* gameid){
     }
     sceIoLseek(fd, 0, PSP_SEEK_SET);
 
-    /* Allocate buffer in kernel memory and read the file */
-    char buf[PROFILE_BUF_MAX + 1];
+    /* Allocate buffer on heap to avoid kernel stack overflow */
+    char* buf = malloc(PROFILE_BUF_MAX + 1);
+    if (buf == NULL){
+        sceIoClose(fd);
+        return -6;
+    }
     int bytesRead = sceIoRead(fd, buf, (int)fsize);
     sceIoClose(fd);
 
-    if (bytesRead <= 0)
-        return -6;
+    if (bytesRead <= 0){
+        free(buf);
+        return -7;
+    }
     buf[bytesRead] = '\0';
 
     /* Process line by line */
@@ -313,6 +325,9 @@ int loadGameProfile(const char* gameid){
         }
         linebuf[i] = '\0';
 
+        /* If line was truncated, skip remainder to next newline */
+        while (*src && *src != '\n' && *src != '\r') src++;
+
         /* Skip newline characters */
         while (*src == '\n' || *src == '\r') src++;
 
@@ -322,5 +337,6 @@ int loadGameProfile(const char* gameid){
             parseProfileLine(trimmed);
     }
 
+    free(buf);
     return 0;
 }

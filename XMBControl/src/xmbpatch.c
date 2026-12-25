@@ -1161,6 +1161,9 @@ void AddSysconfContextItem(char *text, char *subtitle, char *regkey)
 int skipSetting(int i){
     if (i == ACTIVATE_CODECS && codecs_active) return 1;
     if (i == BATTERY_CONVERT && battery_type < 0) return 1;
+    // Hide game profile items when no game is running
+    if ((i == SAVE_GAME_PROFILE || i == DELETE_GAME_PROFILE) &&
+        (rebootex_config.game_id[0] == '\0')) return 1;
     // Hide clock profile sub-items when clock manager is off
     if (!config.clockmgr && (
         i == CLOCK_PROFILE_VSH ||
@@ -1512,8 +1515,10 @@ int vshGetRegistryValuePatched(u32 *option, char *name, void *arg2, int size, in
                 config.confirmbtn,
                 config.convert_battery,
                 config.qaflags,
-                config.delete_go_pause,   
-                config.reset_settings,     
+                config.delete_go_pause,
+                config.reset_settings,
+                config.save_game_profile,
+                config.delete_game_profile,
             };
             
             int i;

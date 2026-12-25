@@ -42,7 +42,10 @@ int module_start(SceSize args, void *argp)
     
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
 
-    vshgfx_init();
+    if (vshgfx_init() < 0) {
+        /* Font texture allocation failed — drawing API will be unavailable
+         * but the module can still run (vshcube_draw works independently) */
+    }
     vshcube_init();
     vshgu_init();
 

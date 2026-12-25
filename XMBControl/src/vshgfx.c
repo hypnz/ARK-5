@@ -429,16 +429,11 @@ void vshgfx_cleanup(void) {
  * ================================================================ */
 
 void vshgfx_begin(void) {
-    /* Set up 2D orthographic projection matching screen coordinates */
-    sceGumMatrixMode(GU_PROJECTION);
-    sceGumLoadIdentity();
-    sceGumOrtho(0.0f, (float)VSHGFX_SCR_W, (float)VSHGFX_SCR_H, 0.0f, -1.0f, 1.0f);
-
-    sceGumMatrixMode(GU_VIEW);
-    sceGumLoadIdentity();
-
-    sceGumMatrixMode(GU_MODEL);
-    sceGumLoadIdentity();
+    /*
+     * No matrix setup needed: all draw calls use GU_TRANSFORM_2D,
+     * which bypasses the GE transform pipeline entirely and interprets
+     * vertex positions as direct screen coordinates.
+     */
 
     /* Enable alpha blending (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) */
     sceGuEnable(GU_BLEND);
@@ -463,6 +458,11 @@ void vshgfx_end(void) {
 
     /* Disable blending so 3D rendering gets correct state */
     sceGuDisable(GU_BLEND);
+
+    /* Reset scissor to full screen and disable it, in case a plugin
+     * called vshgfx_set_scissor() without calling vshgfx_reset_scissor() */
+    sceGuScissor(0, 0, VSHGFX_SCR_W, VSHGFX_SCR_H);
+    sceGuDisable(GU_SCISSOR_TEST);
 
     /* Re-enable depth test for 3D (vshcube expects this) */
     sceGuEnable(GU_DEPTH_TEST);
@@ -557,7 +557,6 @@ void vshgfx_fill_gradient(int x, int y, int w, int h,
 void vshgfx_fill_round_rect(int x, int y, int w, int h,
                               int radius, u32 color, int segments) {
     int i;
-    int step;
     ColorVertex* v;
     int cx, cy;
 
@@ -574,10 +573,6 @@ void vshgfx_fill_round_rect(int x, int y, int w, int h,
     /* Clamp segments */
     if (segments < VSHGFX_MIN_CIRCLE_SEGS) segments = VSHGFX_MIN_CIRCLE_SEGS;
     if (segments > VSHGFX_MAX_CIRCLE_SEGS) segments = VSHGFX_MAX_CIRCLE_SEGS;
-
-    /* How many entries of the VSHGFX_MAX_CIRCLE_SEGS trig table per step */
-    step = VSHGFX_MAX_CIRCLE_SEGS / segments;
-    if (step < 1) step = 1;
 
     /*
      * Non-overlapping decomposition to avoid double-blending with alpha:
@@ -613,9 +608,11 @@ void vshgfx_fill_round_rect(int x, int y, int w, int h,
         if (v) {
             v[0].color = color; v[0].x = (s16)cx; v[0].y = (s16)cy; v[0].z = 0;
             for (i = 0; i <= quarter_steps; i++) {
-                /* Quarter from PI to 3PI/2 (top-left) */
-                int idx = (VSHGFX_MAX_CIRCLE_SEGS / 2) + i * step;
-                if (idx > VSHGFX_MAX_CIRCLE_SEGS) idx = VSHGFX_MAX_CIRCLE_SEGS;
+                /* Quarter from PI to 3PI/2 (top-left).
+                 * Use integer-scaled index to guarantee arc closure:
+                 * when i == quarter_steps, idx hits exactly the end of the quarter. */
+                int idx = (VSHGFX_MAX_CIRCLE_SEGS / 2)
+                        + (i * (VSHGFX_MAX_CIRCLE_SEGS / 4)) / quarter_steps;
                 v[i + 1].color = color;
                 v[i + 1].x = (s16)(cx + (int)(cos_table[idx] * radius));
                 v[i + 1].y = (s16)(cy + (int)(sin_table[idx] * radius));
@@ -634,8 +631,8 @@ void vshgfx_fill_round_rect(int x, int y, int w, int h,
             v[0].color = color; v[0].x = (s16)cx; v[0].y = (s16)cy; v[0].z = 0;
             for (i = 0; i <= quarter_steps; i++) {
                 /* Quarter from 3PI/2 to 2PI (top-right) */
-                int idx = (3 * VSHGFX_MAX_CIRCLE_SEGS / 4) + i * step;
-                if (idx > VSHGFX_MAX_CIRCLE_SEGS) idx = VSHGFX_MAX_CIRCLE_SEGS;
+                int idx = (3 * VSHGFX_MAX_CIRCLE_SEGS / 4)
+                        + (i * (VSHGFX_MAX_CIRCLE_SEGS / 4)) / quarter_steps;
                 v[i + 1].color = color;
                 v[i + 1].x = (s16)(cx + (int)(cos_table[idx] * radius));
                 v[i + 1].y = (s16)(cy + (int)(sin_table[idx] * radius));
@@ -654,8 +651,7 @@ void vshgfx_fill_round_rect(int x, int y, int w, int h,
             v[0].color = color; v[0].x = (s16)cx; v[0].y = (s16)cy; v[0].z = 0;
             for (i = 0; i <= quarter_steps; i++) {
                 /* Quarter from 0 to PI/2 (bottom-right) */
-                int idx = i * step;
-                if (idx > VSHGFX_MAX_CIRCLE_SEGS) idx = VSHGFX_MAX_CIRCLE_SEGS;
+                int idx = (i * (VSHGFX_MAX_CIRCLE_SEGS / 4)) / quarter_steps;
                 v[i + 1].color = color;
                 v[i + 1].x = (s16)(cx + (int)(cos_table[idx] * radius));
                 v[i + 1].y = (s16)(cy + (int)(sin_table[idx] * radius));
@@ -674,8 +670,8 @@ void vshgfx_fill_round_rect(int x, int y, int w, int h,
             v[0].color = color; v[0].x = (s16)cx; v[0].y = (s16)cy; v[0].z = 0;
             for (i = 0; i <= quarter_steps; i++) {
                 /* Quarter from PI/2 to PI (bottom-left) */
-                int idx = (VSHGFX_MAX_CIRCLE_SEGS / 4) + i * step;
-                if (idx > VSHGFX_MAX_CIRCLE_SEGS) idx = VSHGFX_MAX_CIRCLE_SEGS;
+                int idx = (VSHGFX_MAX_CIRCLE_SEGS / 4)
+                        + (i * (VSHGFX_MAX_CIRCLE_SEGS / 4)) / quarter_steps;
                 v[i + 1].color = color;
                 v[i + 1].x = (s16)(cx + (int)(cos_table[idx] * radius));
                 v[i + 1].y = (s16)(cy + (int)(sin_table[idx] * radius));
@@ -717,16 +713,13 @@ void vshgfx_fill_tri(int x0, int y0, int x1, int y1,
 void vshgfx_fill_circle(int cx, int cy, int radius,
                           u32 color, int segments) {
     ColorVertex* v;
-    int i, step, fan_verts;
+    int i, fan_verts;
 
     if (radius <= 0) return;
 
     /* Clamp segments */
     if (segments < VSHGFX_MIN_CIRCLE_SEGS) segments = VSHGFX_MIN_CIRCLE_SEGS;
     if (segments > VSHGFX_MAX_CIRCLE_SEGS) segments = VSHGFX_MAX_CIRCLE_SEGS;
-
-    step = VSHGFX_MAX_CIRCLE_SEGS / segments;
-    if (step < 1) step = 1;
 
     fan_verts = segments + 2; /* center + (segments+1) perimeter (closed) */
 
@@ -739,10 +732,11 @@ void vshgfx_fill_circle(int cx, int cy, int radius,
     v[0].y = (s16)cy;
     v[0].z = 0;
 
-    /* Perimeter vertices */
+    /* Perimeter vertices — use integer-scaled index to guarantee full
+     * circle closure: when i == segments, idx == VSHGFX_MAX_CIRCLE_SEGS
+     * regardless of whether segments evenly divides the table size. */
     for (i = 0; i <= segments; i++) {
-        int idx = i * step;
-        if (idx > VSHGFX_MAX_CIRCLE_SEGS) idx = VSHGFX_MAX_CIRCLE_SEGS;
+        int idx = (i * VSHGFX_MAX_CIRCLE_SEGS) / segments;
         v[i + 1].color = color;
         v[i + 1].x = (s16)(cx + (int)(cos_table[idx] * radius));
         v[i + 1].y = (s16)(cy + (int)(sin_table[idx] * radius));
@@ -757,7 +751,7 @@ void vshgfx_fill_circle(int cx, int cy, int radius,
 void vshgfx_draw_circle(int cx, int cy, int radius,
                           u32 color, int segments) {
     ColorVertex* v;
-    int i, step, line_verts;
+    int i, line_verts;
 
     if (radius <= 0) return;
 
@@ -765,17 +759,13 @@ void vshgfx_draw_circle(int cx, int cy, int radius,
     if (segments < VSHGFX_MIN_CIRCLE_SEGS) segments = VSHGFX_MIN_CIRCLE_SEGS;
     if (segments > VSHGFX_MAX_CIRCLE_SEGS) segments = VSHGFX_MAX_CIRCLE_SEGS;
 
-    step = VSHGFX_MAX_CIRCLE_SEGS / segments;
-    if (step < 1) step = 1;
-
     line_verts = segments + 1; /* Closed loop */
 
     v = (ColorVertex*)sceGuGetMemory(line_verts * sizeof(ColorVertex));
     if (!v) return;
 
     for (i = 0; i <= segments; i++) {
-        int idx = i * step;
-        if (idx > VSHGFX_MAX_CIRCLE_SEGS) idx = VSHGFX_MAX_CIRCLE_SEGS;
+        int idx = (i * VSHGFX_MAX_CIRCLE_SEGS) / segments;
         v[i].color = color;
         v[i].x = (s16)(cx + (int)(cos_table[idx] * radius));
         v[i].y = (s16)(cy + (int)(sin_table[idx] * radius));
@@ -812,8 +802,11 @@ int vshgfx_draw_text(int x, int y, const char* text, u32 color) {
     return vshgfx_draw_text_scaled(x, y, text, color, 1);
 }
 
-int vshgfx_draw_text_scaled(int x, int y, const char* text,
-                             u32 color, int scale) {
+/* Internal: render text without font texture setup/teardown.
+ * Caller must call setup_font_texture() before and teardown_font_texture()
+ * after.  Returns the width in pixels of the widest line rendered. */
+static int draw_text_internal(int x, int y, const char* text,
+                               u32 color, int scale) {
     const char* p;
     int count;
     int cur_x, cur_y;
@@ -821,8 +814,6 @@ int vshgfx_draw_text_scaled(int x, int y, const char* text,
     int char_w, char_h;
     TexColorVertex* v;
     int vi;
-
-    if (!text || !font_texture || scale < 1) return 0;
 
     char_w = VSHGFX_CHAR_W * scale;
     char_h = VSHGFX_CHAR_H * scale;
@@ -834,15 +825,9 @@ int vshgfx_draw_text_scaled(int x, int y, const char* text,
     }
     if (count == 0) return 0;
 
-    /* Set up font texture */
-    setup_font_texture();
-
     /* Allocate all character sprites at once (2 vertices per sprite) */
     v = (TexColorVertex*)sceGuGetMemory(count * 2 * sizeof(TexColorVertex));
-    if (!v) {
-        teardown_font_texture();
-        return 0;
-    }
+    if (!v) return 0;
 
     /* Second pass: fill vertex data */
     cur_x = x;
@@ -897,18 +882,38 @@ int vshgfx_draw_text_scaled(int x, int y, const char* text,
         GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D,
         vi, 0, v);
 
+    return max_width;
+}
+
+int vshgfx_draw_text_scaled(int x, int y, const char* text,
+                             u32 color, int scale) {
+    int w;
+
+    if (!text || !font_texture || scale < 1) return 0;
+    /* Clamp scale to prevent s16 overflow: CHAR_W(8) * 64 = 512 < 32767 */
+    if (scale > 64) scale = 64;
+
+    setup_font_texture();
+    w = draw_text_internal(x, y, text, color, scale);
     teardown_font_texture();
 
-    return max_width;
+    return w;
 }
 
 int vshgfx_draw_text_shadow(int x, int y, const char* text,
                              u32 color, u32 shadow_color) {
     int w;
+
+    if (!text || !font_texture) return 0;
+
+    /* Single setup/teardown for both passes (saves ~32 bytes display list) */
+    setup_font_texture();
     /* Draw shadow first (offset by 1 pixel) */
-    vshgfx_draw_text_scaled(x + 1, y + 1, text, shadow_color, 1);
+    draw_text_internal(x + 1, y + 1, text, shadow_color, 1);
     /* Draw foreground text */
-    w = vshgfx_draw_text_scaled(x, y, text, color, 1);
+    w = draw_text_internal(x, y, text, color, 1);
+    teardown_font_texture();
+
     return w;
 }
 
@@ -962,15 +967,25 @@ void vshgfx_draw_texture(int dx, int dy, int dw, int dh,
 
         while (slice_start < sx + sw) {
             int slice_w = 64;
+            int next_dest_x;
             int dest_slice_w;
 
             if (slice_start + slice_w > sx + sw) {
                 slice_w = sx + sw - slice_start;
             }
 
-            /* Scale destination width proportionally to source slice */
-            dest_slice_w = (dw * slice_w) / sw;
-            if (dest_slice_w <= 0) dest_slice_w = 1;
+            /* Use cumulative position to avoid rounding gaps: compute
+             * the exact destination X where the NEXT slice starts, then
+             * derive this slice's width from the difference.  The last
+             * slice always reaches exactly dx + dw. */
+            next_dest_x = dx + ((slice_start + slice_w - sx) * dw) / sw;
+            dest_slice_w = next_dest_x - dest_x;
+            if (dest_slice_w <= 0) {
+                /* Zero-width slice from rounding — skip it */
+                slice_start += slice_w;
+                dest_x = next_dest_x;
+                continue;
+            }
 
             v = (TexColorVertex*)sceGuGetMemory(2 * sizeof(TexColorVertex));
             if (!v) break;
@@ -996,7 +1011,7 @@ void vshgfx_draw_texture(int dx, int dy, int dw, int dh,
                 2, 0, v);
 
             slice_start += slice_w;
-            dest_x += dest_slice_w;
+            dest_x = next_dest_x;
         }
     }
 

@@ -13,7 +13,6 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
-#include <malloc.h>
 #include <psppower.h>
 #include <pspdisplay.h>
 #include <pspkernel.h>
@@ -35,6 +34,11 @@ OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 /* 32KB display list for GU-accelerated drawing API (static to avoid per-frame malloc) */
 static u8 __attribute__((aligned(64))) gfx_display_list[32768];
 
+/* Static GE context — avoids memalign/free inside suspended interrupts
+ * (the previous per-frame malloc could deadlock, and a NULL return
+ * after sceKernelCpuSuspendIntr caused a hard lock). */
+static PspGeContext __attribute__((aligned(64))) ge_context;
+
 static SctrlFunctionPatchData display_patch;
 static int (*prevDisplaySetFrameBuf)(void*, int, int, int) = NULL;
 
@@ -49,9 +53,8 @@ static int vshDisplaySetFrameBuf(void *frameBuf, int bufferwidth, int pixelforma
     if (frame && vshmenu_running){
         int intr = sceKernelCpuSuspendIntr();
         // save context
-        PspGeContext* gectx = memalign(64, sizeof(PspGeContext));
         int state = sceKernelSuspendDispatchThread();
-        sceGeSaveContext(gectx);
+        sceGeSaveContext(&ge_context);
         // draw using static 32KB display list
         sceGuStart(GU_DIRECT, gfx_display_list);
         sceGuDrawBuffer(GU_PSM_8888, frame, BUF_WIDTH);
@@ -72,8 +75,7 @@ static int vshDisplaySetFrameBuf(void *frameBuf, int bufferwidth, int pixelforma
         sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
         // restore context
         sceKernelResumeDispatchThread(state);
-        sceGeRestoreContext(gectx);
-        free(gectx);
+        sceGeRestoreContext(&ge_context);
         sceKernelCpuResumeIntrWithSync(intr);
     }
 

@@ -31,6 +31,7 @@ u32 sctrlHENFindJALGeneric(u32 addr, int reversed, int skip){
 }
 
 u32 sctrlHENFindFirstBEQ(u32 addr){
+    if (addr == 0) return 0;
     u32 count;
     for (count = 0; count < MAX_SCAN_INSTRUCTIONS; addr += 4, count++){
         if ((_lw(addr) & 0xFC000000) == 0x10000000)
@@ -52,8 +53,7 @@ u32 sctrlHENFindRefInGlobals(char* libname, u32 addr, u32 ptr){
         addr &= -0x4; // align to 4 bytes
 
     // Phase 2: scan for the pointer value (word-aligned)
-    limit = MAX_SCAN_INSTRUCTIONS;
-    while (--limit > 0) {
+    for (limit = 0; limit < MAX_SCAN_INSTRUCTIONS; limit++) {
         addr += 4;
         if (_lw(addr) == ptr)
             return addr;

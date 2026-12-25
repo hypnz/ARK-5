@@ -141,6 +141,7 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
         extern int (*_sceKernelExitVSH)(void*);
         extern int sctrlKernelExitVSH(struct SceKernelLoadExecVSHParam *param);
         u32 _KernelExitVSH = sctrlHENFindFunction("sceLoadExec", "LoadExecForKernel", 0x08F7166C);
+        if (_KernelExitVSH != 0)
         HIJACK_FUNCTION(_KernelExitVSH, sctrlKernelExitVSH, _sceKernelExitVSH);
         goto flush;
     }

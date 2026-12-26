@@ -46,6 +46,25 @@ int strtol10(const char * str, int * res)
     return result;
 }
 
+// ASCII to Binary (SysclibForKernel::atob)
+char * atob(const char * str, int * res)
+{
+    char * endptr = NULL;
+    int result = (int)strtol(str, &endptr, 0);
+    if (res) *res = result;
+    return endptr;
+}
+
+// Bounded String Concatenation (prevents split SysclibForKernel stub from -lpspkernel)
+char * strncat(char * dest, const char * src, size_t n)
+{
+    char * d = dest;
+    while (*d) d++;
+    while (n-- && *src) *d++ = *src++;
+    *d = '\0';
+    return dest;
+}
+
 // Search Needle in Haystack
 size_t strcspn(const char * str1, const char * str2)
 {

@@ -633,9 +633,10 @@ int exfatDriverInit(void)
     /* Hook fatms function table */
     hook_fatms_functions(fatms);
 
-    /* If block driver is already available, probe exFAT immediately
-     * in case fatms already ran IoMount before we hooked it. */
-    {
+    /* If system is already booted, probe exFAT immediately
+     * in case fatms already ran IoMount before we hooked it.
+     * Never probe synchronously during early sceMSFAT_Driver startup. */
+    if (sctrlHENIsSystemBooted()) {
         const char *blk_drv = get_block_drv_name();
         if (exfatDetectVolume(blk_drv) && exfatMount(&g_exfat_volume, blk_drv) == 0) {
             g_exfat_active = 1;

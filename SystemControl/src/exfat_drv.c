@@ -25,8 +25,8 @@
 static ExfatVolume g_exfat_volume;
 static int g_exfat_active = 0;
 
-/* File handle pool */
-static ExfatFileHandle g_file_handles[EXFAT_MAX_OPEN_FILES];
+/* File handle pool (allocated on demand in exfatDriverInit to save P1 BSS) */
+static ExfatFileHandle *g_file_handles = NULL;
 static SceUID g_handle_mutex = -1;
 
 /* Hooked driver and original function pointers */
@@ -60,6 +60,9 @@ static int (*orig_IoUnk21)(PspIoDrvFileArg *arg) = NULL;
 
 static ExfatFileHandle *alloc_handle(void)
 {
+    if (!g_file_handles)
+        return NULL;
+
     if (g_handle_mutex >= 0)
         sceKernelWaitSema(g_handle_mutex, 1, NULL);
 
@@ -595,8 +598,15 @@ static void unhook_fatms_functions(void)
  */
 int exfatDriverInit(void)
 {
+    /* Allocate file handle pool on demand */
+    if (!g_file_handles) {
+        g_file_handles = (ExfatFileHandle *)oe_malloc(sizeof(ExfatFileHandle) * EXFAT_MAX_OPEN_FILES);
+        if (!g_file_handles)
+            return -1;
+    }
+
     /* Initialize file handle pool */
-    memset(g_file_handles, 0, sizeof(g_file_handles));
+    memset(g_file_handles, 0, sizeof(ExfatFileHandle) * EXFAT_MAX_OPEN_FILES);
     memset(&g_exfat_volume, 0, sizeof(g_exfat_volume));
     g_exfat_active = 0;
 

@@ -234,8 +234,8 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
                 patch_qaflags();
             }
 
-            // handle brick protection system
-            if (se_config.brick_protect) {
+            // handle brick protection system (flash/updater stage only)
+            if (se_config.brick_protect && sceKernelInitKeyConfig() == PSP_INIT_KEYCONFIG_UPDATER) {
                 brickProtectInit();
             }
 
@@ -292,8 +292,8 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
             if (on_system_booted_handler)
                 on_system_booted_handler();
 
-            // brick protection: mark boot as successful now that the system is stable
-            if (se_config.brick_protect) {
+            // brick protection: mark boot as successful now that the system is stable (flash/updater stage only)
+            if (se_config.brick_protect && sceKernelInitKeyConfig() == PSP_INIT_KEYCONFIG_UPDATER) {
                 brickProtectBootSuccess();
             }
 

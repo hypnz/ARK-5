@@ -54,9 +54,6 @@
 static int g_cert_status = 0;       /* 0=inactive, >0=hooks installed  */
 static int g_cert_mode = 0;         /* validated mode value             */
 
-/* Original sceIoOpen function pointer (saved before hooking) */
-static int (*g_orig_IoOpen)(const char *, int, int) = NULL;
-
 /* ARK cert directory path (built at init from ark_config) */
 static char g_cert_dir[CERT_PATH_MAX];
 static int  g_cert_dir_len = 0;     /* cached strlen of g_cert_dir     */
@@ -119,18 +116,13 @@ static int validate_cert_mode(int mode)
  * For all other paths, or if our redirect fails, we pass through
  * to the original sceIoOpen.
  */
-static int cert_IoOpen_hook(const char *file, int flag, int mode)
+int cert_IoOpen_hook(const char *file, int flag, int mode)
 {
-    /* Safety: original function must be valid */
-    if (g_orig_IoOpen == NULL)
-        return -1;
+    u32 k1 = pspSdkSetK1(0);
 
     /* Only intercept if cert update is active */
-    if (g_cert_mode != CERT_MODE_ON || g_cert_dir_len == 0)
-        return g_orig_IoOpen(file, flag, mode);
-
-    /* Check if this is a flash0 cert file access */
-    if (file != NULL &&
+    if (g_cert_mode == CERT_MODE_ON && g_cert_dir_len > 0 &&
+        file != NULL &&
         strncmp(file, FLASH0_CERT_PATH, FLASH0_CERT_PATH_LEN) == 0)
     {
         /* Extract the filename portion after flash0:/DATA/CERT/ */
@@ -150,11 +142,11 @@ static int cert_IoOpen_hook(const char *file, int flag, int mode)
                 memcpy(redirect_path + g_cert_dir_len, cert_filename, fn_len);
                 redirect_path[total_len] = '\0';
 
-                /* Try opening the redirect file first */
-                int fd = g_orig_IoOpen(redirect_path, flag, mode);
+                /* Try opening the redirect file first (k1 is 0 so kernel stack path is valid) */
+                int fd = sceIoOpen(redirect_path, flag, mode);
                 if (fd >= 0)
                 {
-                    /* Success — serve the updated cert */
+                    pspSdkSetK1(k1);
                     return fd;
                 }
                 /* Redirect file doesn't exist — fall through to
@@ -163,8 +155,9 @@ static int cert_IoOpen_hook(const char *file, int flag, int mode)
         }
     }
 
-    /* Default: open the original path */
-    return g_orig_IoOpen(file, flag, mode);
+    /* Default: open the original path with caller's original k1 */
+    pspSdkSetK1(k1);
+    return sceIoOpen(file, flag, mode);
 }
 
 /* ------------------------------------------------------------------ */
@@ -174,10 +167,10 @@ static int cert_IoOpen_hook(const char *file, int flag, int mode)
 /**
  * Find and hook the sceIoOpen import in a module.
  *
- * Uses ARK-5's sctrlFindImportByNID to locate the import stub,
- * then overwrites it with a jump to our hook function.
+ * Uses ARK-5's sctrlHookImportByNID which automatically handles both
+ * user-mode syscall stubs (JR $ra; SYSCALL) and kernel-mode jump stubs.
  *
- * @param mod_name  Name of the module to hook
+ * @param mod  Module to hook
  * @return 1 if hook installed, 0 if failed (safe fallback)
  */
 static int hook_io_open_in_module(SceModule *mod)
@@ -185,50 +178,10 @@ static int hook_io_open_in_module(SceModule *mod)
     if (mod == NULL)
         return 0;
 
-    /* Find the sceIoOpen import stub in the target module */
-    u32 import_addr = sctrlFindImportByNID(
-        mod,                 /* module to search */
-        "IoFileMgrForUser",  /* library name */
-        NID_sceIoOpen        /* NID for sceIoOpen */
-    );
+    if (sctrlHookImportByNID(mod, "IoFileMgrForUser", NID_sceIoOpen, cert_IoOpen_hook) >= 0)
+        return 1;
 
-    if (import_addr == 0)
-        return 0;
-
-    /* Anti-brick: verify this looks like a MIPS jump stub.
-     *
-     * PSP import stubs are:
-     *   addr+0: J <target>    (opcode 0x08xxxxxx)
-     *   addr+4: NOP           (0x00000000)
-     *
-     * Or a modified stub:
-     *   addr+0: J <target>    (opcode 0x08xxxxxx)
-     *   addr+4: <delay slot>
-     *
-     * The J instruction has opcode field 0x08 in bits [31:26].
-     */
-    u32 stub_instr = _lw(import_addr);
-    u32 opcode = (stub_instr >> 26) & 0x3F;
-
-    if (opcode != 0x02)  /* J opcode = 000010 = 0x02 */
-        return 0;
-
-    /* Save the original function pointer.
-     * Extract target from J instruction:
-     *   target = (instr & 0x03FFFFFF) << 2 | (PC & 0xF0000000)
-     * But simpler: just call through the original address. */
-    if (g_orig_IoOpen == NULL)
-    {
-        /* Reconstruct the original function address from J target */
-        u32 j_target = (stub_instr & 0x03FFFFFF) << 2;
-        j_target |= (import_addr & 0xF0000000);
-        g_orig_IoOpen = (int (*)(const char *, int, int))j_target;
-    }
-
-    /* Overwrite the import stub with a jump to our hook */
-    REDIRECT_FUNCTION(import_addr, cert_IoOpen_hook);
-
-    return 1;
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -292,13 +245,8 @@ void patchCertUpdate(SceModule *ssl_mod, SceModule *http_mod, int mode)
     if (http_mod != NULL &&
         validate_module(http_mod, CERT_HTTP_MIN_TEXT_SIZE))
     {
-        /* Save original before potentially overwriting from second module */
-        int (*saved_orig)(const char *, int, int) = g_orig_IoOpen;
-
         if (hook_io_open_in_module(http_mod))
             hooks++;
-        else
-            g_orig_IoOpen = saved_orig;  /* restore if second hook failed */
     }
 
     g_cert_status = hooks;

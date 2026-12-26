@@ -45,7 +45,7 @@ typedef struct {
     u32  ip_addr;                              /* network byte order      */
 } DnsEntry;
 
-static DnsEntry g_dns_table[DNS_MAX_ENTRIES];
+static DnsEntry *g_dns_table = NULL;
 static int      g_dns_count = 0;       /* entries currently loaded       */
 static int      g_dns_status = 0;      /* 0=inactive, >0=hooks installed */
 static int      g_dns_hooks = 0;       /* guard against double-hooking   */
@@ -174,7 +174,7 @@ static int dns_add_entry(const char *hostname, u32 ip_addr)
     int i;
     int len;
 
-    if (hostname == NULL)
+    if (hostname == NULL || g_dns_table == NULL)
         return 0;
 
     len = strlen(hostname);
@@ -211,7 +211,7 @@ static u32 dns_lookup(const char *hostname)
 {
     int i;
 
-    if (hostname == NULL)
+    if (hostname == NULL || g_dns_table == NULL)
         return 0;
 
     for (i = 0; i < g_dns_count; i++) {
@@ -558,6 +558,14 @@ int patchDnsOverride(SceModule *net_mod)
      * will try the export hook directly) */
     if (net_mod != NULL && !validate_module(net_mod, DNS_NET_MIN_TEXT_SIZE))
         return -1;
+
+    /* Allocate DNS override table on demand (saves ~16.6 KB of P1 BSS when DNS is off) */
+    if (g_dns_table == NULL) {
+        g_dns_table = (DnsEntry *)oe_malloc(sizeof(DnsEntry) * DNS_MAX_ENTRIES);
+        if (g_dns_table == NULL)
+            return -2;
+        memset(g_dns_table, 0, sizeof(DnsEntry) * DNS_MAX_ENTRIES);
+    }
 
     /* Step 1: Load built-in default mappings */
     dns_load_defaults();

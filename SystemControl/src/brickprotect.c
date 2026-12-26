@@ -133,7 +133,7 @@ int brickProtectBackupSettings(void)
     char src_path[128];
     char dst_path[128];
     SceUID src_fd, dst_fd;
-    char buf[512];
+    char buf[128];
     int bytes_read;
 
     buildArkPath(src_path, sizeof(src_path), "SETTINGS.TXT");
@@ -171,7 +171,7 @@ int brickProtectRestoreSettings(void)
     char src_path[128];
     char dst_path[128];
     SceUID src_fd, dst_fd;
-    char buf[512];
+    char buf[128];
     int bytes_read;
 
     buildArkPath(src_path, sizeof(src_path), BRICK_PROTECT_SETTINGS_BAK);
@@ -311,11 +311,14 @@ static SceUID flash_guard_sceIoOpen(const char *file, int flags, SceMode mode)
 
 static void installFlashWriteGuard(void)
 {
-    /* Find sceIoOpen in the IoFileMgr module */
-    u32 func_addr = sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForKernel", 0x109F50BC);
+    /* Patch the IoFileMgrForUser::sceIoOpen syscall instead of HIJACK_FUNCTION
+     * on IoFileMgrForKernel::sceIoOpen (which mutates sceIoOpen's prologue and
+     * collides with VSHControl's do_open hook). */
+    void *func_addr = (void *)sctrlHENFindFunction("sceIOFileManager", "IoFileMgrForUser", 0x109F50BC);
 
-    if (func_addr && IS_KERNEL_ADDR(func_addr)) {
-        HIJACK_FUNCTION(func_addr, flash_guard_sceIoOpen, orig_sceIoOpen);
+    if (func_addr != NULL && IS_KERNEL_ADDR(func_addr)) {
+        orig_sceIoOpen = (SceUID (*)(const char *, int, SceMode))func_addr;
+        sctrlHENPatchSyscall(func_addr, flash_guard_sceIoOpen);
         sctrlFlushCache();
     }
 }

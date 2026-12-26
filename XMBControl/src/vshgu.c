@@ -31,8 +31,8 @@ OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #define BUF_WIDTH               512
 
-/* 32KB display list for GU-accelerated drawing API (static to avoid per-frame malloc) */
-static u8 __attribute__((aligned(64))) gfx_display_list[32768];
+/* 8KB display list for GU-accelerated drawing API (static to avoid per-frame malloc, sized for PSP-1000 VSH RAM) */
+static u8 __attribute__((aligned(64))) gfx_display_list[8192];
 
 /* Static GE context — avoids memalign/free inside suspended interrupts
  * (the previous per-frame malloc could deadlock, and a NULL return
@@ -51,11 +51,13 @@ static int vshDisplaySetFrameBuf(void *frameBuf, int bufferwidth, int pixelforma
     void* frame = (void*)(0x1fffffff & (u32)frameBuf);
 
     if (frame && vshmenu_running){
+        /* Lazily initialize vshgfx font texture with interrupts enabled (idempotent) */
+        vshgfx_init();
         int intr = sceKernelCpuSuspendIntr();
         // save context
         int state = sceKernelSuspendDispatchThread();
         sceGeSaveContext(&ge_context);
-        // draw using static 32KB display list
+        // draw using static 8KB display list
         sceGuStart(GU_DIRECT, gfx_display_list);
         sceGuDrawBuffer(GU_PSM_8888, frame, BUF_WIDTH);
         // 2D drawing API: begin → plugin draw → end

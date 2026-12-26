@@ -70,8 +70,8 @@ static int  g_sni_hostname_len = 0;
 /* Flag: an HTTPS connection was just created, SNI injection pending */
 static volatile int g_sni_active = 0;
 
-/* Static buffer for the modified ClientHello (avoid stack/heap in hook) */
-static u8 g_send_buf[SNI_SEND_BUF_SIZE];
+/* Buffer for the modified ClientHello (allocated on demand in patchSslSni) */
+static u8 *g_send_buf = NULL;
 
 /* Original function pointers */
 
@@ -567,7 +567,7 @@ static int hook_InetSend(int s, const void *msg, SceSize len, int flags)
         return -1;
 
     /* Fast path: no SNI pending or buffer too small for ClientHello */
-    if (!g_sni_active || len < SNI_MIN_CLIENTHELLO_LEN ||
+    if (!g_sni_active || g_send_buf == NULL || len < SNI_MIN_CLIENTHELLO_LEN ||
         g_sni_hostname_len <= 0)
     {
         return g_orig_InetSend(s, msg, len, flags);
@@ -738,6 +738,15 @@ int patchSslSni(SceModule *ssl_mod, SceModule *http_mod)
 
     /* SSL module validation is optional — the send hook can be in
      * either module, and we try both. */
+
+    /* Allocate ClientHello rewrite buffer on demand (saves 1 KB P1 BSS when SSL is off) */
+    if (g_send_buf == NULL) {
+        g_send_buf = (u8 *)oe_malloc(SNI_SEND_BUF_SIZE);
+        if (g_send_buf == NULL) {
+            g_sni_status = -2;
+            return -2;
+        }
+    }
 
     /* Step 1: Install HTTP connection hooks (hostname capture) */
     hooks += install_http_hooks(http_mod);

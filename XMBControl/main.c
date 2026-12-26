@@ -42,10 +42,7 @@ int module_start(SceSize args, void *argp)
     
     previous = sctrlHENSetStartModuleHandler(OnModuleStart);
 
-    if (vshgfx_init() < 0) {
-        /* Font texture allocation failed — drawing API will be unavailable
-         * but the module can still run (vshcube_draw works independently) */
-    }
+    /* vshgfx_init() is deferred to vshgu.c on first VSH menu draw to save 32KB VSH RAM at boot */
     vshcube_init();
     vshgu_init();
 

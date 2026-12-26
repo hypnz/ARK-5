@@ -361,12 +361,17 @@ int ARKPSPOnModuleStart(SceModule * mod){
     if (strcmp(mod->modname, "sceHTTP_Library") == 0) {
         SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
         if (se_config->ssl) {
-            /* TLS binary patching: upgrade version bytes and cipher suites */
-            patchSceNetSsl(ssl_mod, mod, se_config->ssl);
+            /* Load BearSSL TLS 1.2 user-mode PRX on demand (zero boot/P1 overhead) */
+            if (sceKernelFindModuleByName("ArkSSL") == NULL) {
+                SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
+                if (ssl_modid >= 0) {
+                    int mstat = 0;
+                    sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL);
+                }
+            }
 
-            /* SNI extension: inject Server Name Indication into ClientHello
-             * so HTTPS works on shared-hosting servers.
-             * Auto-enabled when SSL mode >= TLS 1.2 */
+            /* TLS binary patching + SNI fallback hooks */
+            patchSceNetSsl(ssl_mod, mod, se_config->ssl);
             patchSslSni(ssl_mod, mod);
         }
         if (se_config->certs) {

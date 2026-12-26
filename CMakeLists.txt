@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(ark5 VERSION 1.0 LANGUAGES C ASM)
 set(PSPCFWSDK_PATH "" CACHE PATH "Path to local psp-cfw-sdk (for local development)")
+set(BEARSSL_PATH "" CACHE PATH "Path to local BearSSL source (for local development)")
 
 
 set(DIST_DIR ${CMAKE_CURRENT_LIST_DIR}/dist)
@@ -32,6 +33,24 @@ FetchContent_Declare(
 endif()
 FetchContent_MakeAvailable(pspcfwsdk)
 
+if(BEARSSL_PATH)
+message(STATUS "Using local BearSSL repo: ${BEARSSL_PATH}")
+FetchContent_Declare(
+   bearssl_src
+   SOURCE_DIR ${BEARSSL_PATH}
+   EXCLUDE_FROM_ALL
+)
+else()
+FetchContent_Declare(
+   bearssl_src
+   GIT_REPOSITORY https://github.com/nickray/bearssl.git
+   GIT_TAG 482d491c9aa7d787b2c940072012d701fa2df917
+   EXCLUDE_FROM_ALL
+)
+endif()
+FetchContent_Populate(bearssl_src)
+set(BEARSSL_SOURCE_DIR ${bearssl_src_SOURCE_DIR})
+
 set(CFWSDK ${pspcfwsdk_SOURCE_DIR})
 set(BUILDTOOLS ${CFWSDK}/build-tools)
 set(COMPILE_OPS -std=c99 -Os -G0 -Wall -fno-pic)
@@ -39,6 +58,7 @@ set(COMPILE_OPS -std=c99 -Os -G0 -Wall -fno-pic)
 remove_definitions("-D_PSP_FW_VERSION=600")
 add_definitions("-D_PSP_FW_VERSION=660")
 
+add_subdirectory(ArkSSL)
 add_subdirectory(Compat)
 add_subdirectory(Inferno)
 add_subdirectory(PopCorn)
@@ -49,6 +69,7 @@ add_subdirectory(XMBControl)
 
 add_custom_target(dist ALL
    DEPENDS
+      arkssl
       inferno
       popcorn
       stargate
@@ -72,6 +93,7 @@ add_custom_target(dist ALL
    COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_systemctrl.prx ${BUILDTOOLS}/gz/SystemControl.hdr "$<TARGET_FILE:systemctrl>.prx" SystemControl 0x3007
    COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_vshctrl.prx ${BUILDTOOLS}/gz/SystemControl.hdr "$<TARGET_FILE:vshcontrol>.prx" VshControl 0x3007
 	COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_xmbctrl.prx ${BUILDTOOLS}/gz/UserModule.hdr "$<TARGET_FILE:xmbcontrol>.prx" XmbControl 0x0000
+	COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_ssl.prx ${BUILDTOOLS}/gz/UserModule.hdr "$<TARGET_FILE:arkssl>.prx" ArkSSL 0x0000
 	COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_inferno.prx ${BUILDTOOLS}/gz/SystemControl.hdr "$<TARGET_FILE:inferno>.prx" PRO_Inferno_Driver 0x3007
 	COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_popcorn.prx ${BUILDTOOLS}/gz/SystemControl.hdr "$<TARGET_FILE:popcorn>.prx" PROPopcornManager 0x3007
 	COMMAND python3 $<TARGET_PROPERTY:tool_pspgz,EXEC> ${FLASH0_DIR}/ark_stargate.prx ${BUILDTOOLS}/gz/SystemControl.hdr "$<TARGET_FILE:stargate>.prx" Stargate 0x3007

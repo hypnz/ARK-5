@@ -889,9 +889,16 @@ static int hook_IsRequestInCache(int id, int *flag)
     return orig_IsRequestInCache ? orig_IsRequestInCache(id, flag) : -1;
 }
 
+static u32 find_http_export(const char *lib, u32 nid)
+{
+    u32 a = sctrlHENFindFunction("SceHttp_Library", lib, nid);
+    if (!a) a = sctrlHENFindFunction("sceHTTP_Library", lib, nid);
+    return a;
+}
+
 #define HOOK_HTTP_EXPORT(nid, hookfn, origptr) \
     do { \
-        u32 _a = sctrlHENFindFunction("sceHTTP_Library", "sceHttp", (nid)); \
+        u32 _a = find_http_export("sceHttp", (nid)); \
         if (is_safe_prologue(_a)) { \
             HIJACK_FUNCTION(_a, (hookfn), (origptr)); \
             hooked++; \
@@ -900,7 +907,7 @@ static int hook_IsRequestInCache(int id, int *flag)
 
 #define HOOK_HTTPS_EXPORT(nid, hookfn, origptr) \
     do { \
-        u32 _a = sctrlHENFindFunction("sceHTTP_Library", "sceHttps", (nid)); \
+        u32 _a = find_http_export("sceHttps", (nid)); \
         if (is_safe_prologue(_a)) { \
             HIJACK_FUNCTION(_a, (hookfn), (origptr)); \
             hooked++; \

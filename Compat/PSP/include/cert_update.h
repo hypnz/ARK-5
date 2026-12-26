@@ -51,8 +51,8 @@
 /* ------------------------------------------------------------------ */
 
 /* Target modules for hooking */
-#define CERT_SSL_MODULE_NAME    "sceSSL_Library"
-#define CERT_HTTP_MODULE_NAME   "sceHTTP_Library"
+#define CERT_SSL_MODULE_NAME    "sceSsl_Module"
+#define CERT_HTTP_MODULE_NAME   "SceHttp_Library"
 
 /* Minimum text segment sizes (bytes) — if smaller, skip patching */
 #define CERT_SSL_MIN_TEXT_SIZE  0x4000   /* 16 KB minimum for sceSSL */

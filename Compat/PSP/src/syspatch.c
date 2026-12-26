@@ -358,8 +358,11 @@ int ARKPSPOnModuleStart(SceModule * mod){
      * Anti-brick: patchSceNetSsl validates everything before patching.
      * On ANY failure, the original TLS 1.0 stack remains active.
      */
-    if (strcmp(mod->modname, "sceHTTP_Library") == 0) {
-        SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
+    if (strcmp(mod->modname, "SceHttp_Library") == 0 ||
+        strcmp(mod->modname, "sceHTTP_Library") == 0) {
+        SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSsl_Module");
+        if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("SceSsl_Module");
+        if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
         if (se_config->ssl) {
             /* Load BearSSL TLS 1.2 user-mode PRX on demand (zero boot/P1 overhead) */
             int bearssl_active = (sceKernelFindModuleByName("ArkSSL") != NULL);

@@ -658,8 +658,12 @@ static int install_http_hooks(SceModule *http_mod)
     (void)http_mod;
 
     /* Hook sceHttpCreateConnection */
-    addr = sctrlHENFindFunction("sceHTTP_Library", "sceHttp",
+    addr = sctrlHENFindFunction("SceHttp_Library", "sceHttp",
                                 NID_sceHttpCreateConnection);
+    if (!addr) {
+        addr = sctrlHENFindFunction("sceHTTP_Library", "sceHttp",
+                                    NID_sceHttpCreateConnection);
+    }
     if (validate_func_addr(addr)) {
         if (IS_KERNEL_ADDR(addr)) {
             HIJACK_FUNCTION(addr, hook_CreateConnection, g_orig_CreateConnection);
@@ -672,8 +676,12 @@ static int install_http_hooks(SceModule *http_mod)
     }
 
     /* Hook sceHttpCreateConnectionWithURL */
-    addr = sctrlHENFindFunction("sceHTTP_Library", "sceHttp",
+    addr = sctrlHENFindFunction("SceHttp_Library", "sceHttp",
                                 NID_sceHttpCreateConnectionWithURL);
+    if (!addr) {
+        addr = sctrlHENFindFunction("sceHTTP_Library", "sceHttp",
+                                    NID_sceHttpCreateConnectionWithURL);
+    }
     if (validate_func_addr(addr)) {
         if (IS_KERNEL_ADDR(addr)) {
             HIJACK_FUNCTION(addr, hook_CreateConnectionURL, g_orig_CreateConnectionURL);

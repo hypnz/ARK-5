@@ -41,9 +41,11 @@ extern const char* clockProfileToStr(u8 profile);
 /* Returns pointer to 9-char game ID or NULL if not in game context    */
 /* ------------------------------------------------------------------ */
 const char* getCurrentGameId(void){
-    if (rebootex_config.game_id[0] == '\0')
-        return NULL;
-    return rebootex_config.game_id;
+    if (rebootex_config.game_id[0] != '\0')
+        return rebootex_config.game_id;
+    if (rebootex_config.last_played.game_id[0] != '\0')
+        return rebootex_config.last_played.game_id;
+    return NULL;
 }
 
 /* ------------------------------------------------------------------ */

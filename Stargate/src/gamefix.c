@@ -45,7 +45,12 @@ static struct {
     {"ULJM05290", 1, 1},
     {"ULUS10201", 0, 1},
     {"ULUS10328", 0, 1},
-    {"ULES00968", 0, 1}
+    {"ULES00968", 0, 1},
+    /* Kingdom Hearts: Birth by Sleep (US/EU/JP/Final Mix) — freezes with ISO cache */
+    {"ULUS10505", 0, 1},
+    {"ULES01441", 0, 1},
+    {"ULJM05600", 0, 1},
+    {"ULJM05775", 0, 1}
 };
 
 static struct {
@@ -188,24 +193,22 @@ void applyFixesByGameId(){
         }
     }
     // patch games that have issues with cache
-    else {
-        for (int i = 0; i < NELEMS(cache_blacklist); i++){
-            if (strcasecmp(cache_blacklist[i].gameid, gameid) == 0){
-                if (cache_blacklist[i].mscache){
-                    // disable mscache
-                    se_config->msspeed = 0;
-                    sctrlMsCacheInit(NULL, 0);
-                }
-                if (cache_blacklist[i].isocache){
-                    // disable inferno cache
-                    int (*CacheInit)(u32, u32, u32) = (void*)sctrlHENFindFunction("PRO_Inferno_Driver", "inferno_driver", 0x8CDE7F95);
-                    if (CacheInit){
-                        CacheInit(0, 0, 0);
-                    }
-                    se_config->iso_cache_type = 0;
-                }
-                break;
+    for (int i = 0; i < NELEMS(cache_blacklist); i++){
+        if (strcasecmp(cache_blacklist[i].gameid, gameid) == 0){
+            if (cache_blacklist[i].mscache){
+                // disable mscache
+                se_config->msspeed = 0;
+                sctrlMsCacheInit(NULL, 0);
             }
+            if (cache_blacklist[i].isocache){
+                // disable inferno cache
+                int (*CacheInit)(u32, u32, u32) = (void*)sctrlHENFindFunction("PRO_Inferno_Driver", "inferno_driver", 0x8CDE7F95);
+                if (CacheInit){
+                    CacheInit(0, 0, 0);
+                }
+                se_config->iso_cache_type = 0;
+            }
+            break;
         }
     }
 }

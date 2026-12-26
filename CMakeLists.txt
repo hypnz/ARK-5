@@ -97,4 +97,7 @@ add_custom_target(dist ALL
 
    #Pack FLASH0.ARK
    COMMAND python3 $<TARGET_PROPERTY:tool_pack,EXEC> -p ${DIST_DIR}/FLASH0.ARK ${PROJECT_SOURCE_DIR}/flash0.txt -s
+
+   #Package Root CA certificates and combined CA_LIST.cer bundle for cert_update
+   COMMAND python3 ${PROJECT_SOURCE_DIR}/extras/certs/pack_certs.py ${PROJECT_SOURCE_DIR}/extras/certs ${DIST_DIR}/certs
 )

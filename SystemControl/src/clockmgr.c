@@ -67,7 +67,9 @@ int clockmgrDetectContext(void)
          * Anything outside those ranges in GAME keyconfig is treated
          * as a retail game to be safe.
          */
-        if (apitype >= 0x110 && apitype <= 0x119)
+        if (apitype == 0x140 || apitype == 0x141 ||
+            apitype == 0x151 || apitype == 0x152 ||
+            (apitype >= 0x110 && apitype <= 0x119))
             return CLOCKMGR_CTX_HOMEBREW;
         return CLOCKMGR_CTX_GAME;
     }

@@ -148,9 +148,8 @@ int patchSceNetWpa2(SceModule *mod, int wpa2_mode)
     // Define RSN tag length (mode-dependent)
     _sw(0x24050000 | (rsn_len & 0xFFFF), mod->text_addr + 0xf058);
 
-    // Clear RSN info region before writing (prevents stale bytes from
-    // a larger RSN IE if mode was previously mixed/24 bytes vs ccmp/20 bytes)
-    memset((char *)mod->text_addr + 0x11DA8, 0, sizeof(rsn_info_mixed));
+    // Clear RSN info region before writing (bounded to active rsn_len to avoid clobbering adjacent data)
+    memset((char *)mod->text_addr + 0x11DA8, 0, rsn_len);
 
     // Fill in RSN information (mode-dependent)
     memcpy((char *)mod->text_addr + 0x11DA8, rsn_data, rsn_len);

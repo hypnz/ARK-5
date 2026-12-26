@@ -431,11 +431,9 @@ static int exfat_IoUmount(PspIoDrvFileArg *arg)
 {
     if (g_exfat_active) {
         /* Invalidate all open file handles to prevent use-after-free */
-        int i;
-        for (i = 0; i < EXFAT_MAX_OPEN_FILES; i++) {
-            g_file_handles[i].in_use = 0;
+        if (g_file_handles) {
+            memset(g_file_handles, 0, sizeof(ExfatFileHandle) * EXFAT_MAX_OPEN_FILES);
         }
-        memset(g_file_handles, 0, sizeof(g_file_handles));
         exfatUnmount(&g_exfat_volume);
         g_exfat_active = 0;
         return 0;
@@ -598,6 +596,18 @@ static void unhook_fatms_functions(void)
  */
 int exfatDriverInit(void)
 {
+    /* Idempotent: already hooked */
+    if (g_fatms_drv != NULL) {
+        /* If not yet active, try probing the block device now */
+        if (!g_exfat_active) {
+            const char *blk_drv = get_block_drv_name();
+            if (exfatDetectVolume(blk_drv) && exfatMount(&g_exfat_volume, blk_drv) == 0) {
+                g_exfat_active = 1;
+            }
+        }
+        return 0;
+    }
+
     /* Allocate file handle pool on demand */
     if (!g_file_handles) {
         g_file_handles = (ExfatFileHandle *)oe_malloc(sizeof(ExfatFileHandle) * EXFAT_MAX_OPEN_FILES);
@@ -611,19 +621,26 @@ int exfatDriverInit(void)
     g_exfat_active = 0;
 
     /* Create handle allocation mutex */
-    g_handle_mutex = sceKernelCreateSema("ExfatHdl", 0, 1, 1, NULL);
+    if (g_handle_mutex < 0)
+        g_handle_mutex = sceKernelCreateSema("ExfatHdl", 0, 1, 1, NULL);
 
     /* Find the fatms driver */
     PspIoDrv *fatms = sctrlHENFindDriver("fatms");
     if (!fatms) {
-        /* fatms not registered yet — it may register later via sceIoAddDrv.
-         * The existing hook in filesystem.c will catch that.
-         * For now, we can't hook until it appears. */
         return 0;
     }
 
     /* Hook fatms function table */
     hook_fatms_functions(fatms);
+
+    /* If block driver is already available, probe exFAT immediately
+     * in case fatms already ran IoMount before we hooked it. */
+    {
+        const char *blk_drv = get_block_drv_name();
+        if (exfatDetectVolume(blk_drv) && exfatMount(&g_exfat_volume, blk_drv) == 0) {
+            g_exfat_active = 1;
+        }
+    }
 
     return 0;
 }

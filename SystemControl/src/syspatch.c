@@ -148,6 +148,12 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
         goto flush;
     }
 
+    if (strcmp(mod->modname, "sceMSFAT_Driver") == 0){
+        extern int exfatDriverInit(void);
+        exfatDriverInit();
+        goto flush;
+    }
+
     if (strcmp(mod->modname, "sceImpose_Driver") == 0){
         // Handle extra ram setting
         switch (se_config.high_memory_use){

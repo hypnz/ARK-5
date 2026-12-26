@@ -29,4 +29,27 @@ PSP_EXPORT_FUNC(sceGuScissor)
 PSP_EXPORT_FUNC(sceGumDrawArray)
 PSP_EXPORT_END
 
+PSP_EXPORT_START(VshGfx, 0, 0x0001)
+PSP_EXPORT_FUNC(vshgfx_init)
+PSP_EXPORT_FUNC(vshgfx_cleanup)
+PSP_EXPORT_FUNC(vshgfx_begin)
+PSP_EXPORT_FUNC(vshgfx_end)
+PSP_EXPORT_FUNC(vshgfx_fill_rect)
+PSP_EXPORT_FUNC(vshgfx_draw_rect)
+PSP_EXPORT_FUNC(vshgfx_fill_gradient)
+PSP_EXPORT_FUNC(vshgfx_fill_round_rect)
+PSP_EXPORT_FUNC(vshgfx_draw_line)
+PSP_EXPORT_FUNC(vshgfx_fill_tri)
+PSP_EXPORT_FUNC(vshgfx_fill_circle)
+PSP_EXPORT_FUNC(vshgfx_draw_circle)
+PSP_EXPORT_FUNC(vshgfx_draw_text)
+PSP_EXPORT_FUNC(vshgfx_draw_text_scaled)
+PSP_EXPORT_FUNC(vshgfx_draw_text_shadow)
+PSP_EXPORT_FUNC(vshgfx_text_width)
+PSP_EXPORT_FUNC(vshgfx_draw_texture)
+PSP_EXPORT_FUNC(vshgfx_set_blend)
+PSP_EXPORT_FUNC(vshgfx_set_scissor)
+PSP_EXPORT_FUNC(vshgfx_reset_scissor)
+PSP_EXPORT_END
+
 PSP_END_EXPORTS

@@ -179,26 +179,26 @@ static const FpsPatchEntry gta_vcs_patches[] = {
  * is not a constant expression in GCC's C89 static initializers. */
 static const FpsPatchSet builtin_patches[] = {
     /* God of War */
-    { "UCUS98653", "sceKernelLibrary", gow_coo_patches,          3 },
-    { "UCUS98737", "sceKernelLibrary", gow_gos_patches,          3 },
+    { "UCUS98653", NULL, gow_coo_patches,          3 },
+    { "UCUS98737", NULL, gow_gos_patches,          3 },
     /* Wipeout */
-    { "UCUS98612", "sceKernelLibrary", wipeout_pure_patches,     1 },
-    { "UCUS98712", "sceKernelLibrary", wipeout_pulse_patches,    2 },
+    { "UCUS98612", NULL, wipeout_pure_patches,     1 },
+    { "UCUS98712", NULL, wipeout_pulse_patches,    2 },
     /* Ridge Racer */
-    { "UCUS98602", "sceKernelLibrary", ridge_racer_patches,      2 },
-    { "UCUS98630", "sceKernelLibrary", ridge_racer2_patches,     2 },
+    { "UCUS98602", NULL, ridge_racer_patches,      2 },
+    { "UCUS98630", NULL, ridge_racer2_patches,     2 },
     /* Burnout */
-    { "ULUS10025", "sceKernelLibrary", burnout_legends_patches,  1 },
-    { "ULUS10236", "sceKernelLibrary", burnout_dominator_patches,1 },
+    { "ULUS10025", NULL, burnout_legends_patches,  1 },
+    { "ULUS10236", NULL, burnout_dominator_patches,1 },
     /* Platformers */
-    { "UCUS98618", "sceKernelLibrary", daxter_patches,           2 },
-    { "UCUS98633", "sceKernelLibrary", ratchet_sm_patches,       1 },
-    { "UCUS98654", "sceKernelLibrary", sac_patches,              1 },
+    { "UCUS98618", NULL, daxter_patches,           2 },
+    { "UCUS98633", NULL, ratchet_sm_patches,       1 },
+    { "UCUS98654", NULL, sac_patches,              1 },
     /* Open world */
-    { "ULUS10014", "sceKernelLibrary", thug2_patches,            1 },
-    { "ULUS10021", "sceKernelLibrary", mc3_patches,              1 },
-    { "ULUS10041", "sceKernelLibrary", gta_lcs_patches,          2 },
-    { "ULUS10160", "sceKernelLibrary", gta_vcs_patches,          2 },
+    { "ULUS10014", NULL, thug2_patches,            1 },
+    { "ULUS10021", NULL, mc3_patches,              1 },
+    { "ULUS10041", NULL, gta_lcs_patches,          2 },
+    { "ULUS10160", NULL, gta_vcs_patches,          2 },
 };
 
 /* ================================================================== */
@@ -504,30 +504,46 @@ void applyFpsPatchesByModule(SceModule* mod, const char* gameid)
      * avoid a redundant dcache writeback + icache invalidate. */
 }
 
+static SceModule* findGameMainModule(void)
+{
+    SceUID mod_ids[64];
+    int count = 0;
+
+    if (sceKernelGetModuleIdList(mod_ids, sizeof(mod_ids), &count) < 0)
+        return NULL;
+
+    for (int i = 0; i < count && i < 64; i++) {
+        SceModule* mod = (SceModule*)sceKernelFindModuleByUID(mod_ids[i]);
+        if (mod && !IS_KERNEL_ADDR(mod->text_addr) && mod->text_addr >= 0x08804000) {
+            return mod;
+        }
+    }
+    return NULL;
+}
+
 void applyFpsPatchesByGameId(const char* gameid)
 {
     if (!gameid || gameid[0] == '\0')
         return;
 
     int applied = 0;
+    SceModule* mainmod = findGameMainModule();
 
     /* Check built-in database for game-ID-only entries (mod_name == NULL) */
-    for (int i = 0; i < (int)NELEMS(builtin_patches); i++) {
-        const FpsPatchSet* ps = &builtin_patches[i];
-        if (strcasecmp(ps->game_id, gameid) != 0)
-            continue;
-        if (ps->mod_name != NULL)
-            continue; /* Module-specific sets handled by applyFpsPatchesByModule */
+    if (mainmod != NULL) {
+        for (int i = 0; i < (int)NELEMS(builtin_patches); i++) {
+            const FpsPatchSet* ps = &builtin_patches[i];
+            if (strcasecmp(ps->game_id, gameid) != 0)
+                continue;
+            if (ps->mod_name != NULL)
+                continue; /* Module-specific sets handled by applyFpsPatchesByModule */
 
-        /* Game-ID-only patches need the main module */
-        SceModule* mainmod = sceKernelFindModuleByName("sceKernelLibrary");
-        if (!mainmod) continue;
-
-        applied += applyPatchSet(mainmod, ps->patches, ps->patch_count);
+            applied += applyPatchSet(mainmod, ps->patches, ps->patch_count);
+        }
     }
 
     /* File-based game-ID-level patches (wildcard module) */
-    applied += loadAndApplyFilePatches(gameid, NULL);
+    applied += loadAndApplyFilePatches(gameid, mainmod);
 
     if (applied > 0) {
         sctrlFlushCache();

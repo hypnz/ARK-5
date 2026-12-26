@@ -1167,9 +1167,9 @@ void AddSysconfContextItem(char *text, char *subtitle, char *regkey)
 int skipSetting(int i){
     if (i == ACTIVATE_CODECS && codecs_active) return 1;
     if (i == BATTERY_CONVERT && battery_type < 0) return 1;
-    // Hide game profile items when no game is running
+    // Hide game profile items when no current or last-played game ID is available
     if ((i == SAVE_GAME_PROFILE || i == DELETE_GAME_PROFILE) &&
-        (rebootex_config.game_id[0] == '\0')) return 1;
+        (rebootex_config.game_id[0] == '\0' && rebootex_config.last_played.game_id[0] == '\0')) return 1;
     // Hide clock profile sub-items when clock manager is off
     if (!config.clockmgr && (
         i == CLOCK_PROFILE_VSH ||

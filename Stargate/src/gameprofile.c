@@ -338,5 +338,22 @@ int loadGameProfile(const char* gameid){
     }
 
     free(buf);
+
+    /* Apply any CPU/bus clock override from the per-game profile immediately,
+     * since SystemControl already ran its initial clock setup at boot. */
+    switch (se_config->cpubus_clock){
+        case CPU_BUS_CLOCK_133: sctrlHENSetSpeed(133, 66); break;
+        case CPU_BUS_CLOCK_222: sctrlHENSetSpeed(222, 111); break;
+        case CPU_BUS_CLOCK_333: sctrlHENSetSpeed(333, 166); break;
+        case CPU_BUS_CLOCK_383: sctrlHENSetSpeed(383, 191); break;
+        case CPU_BUS_CLOCK_403: sctrlHENSetSpeed(403, 201); break;
+        case CPU_BUS_CLOCK_423: sctrlHENSetSpeed(423, 211); break;
+        case CPU_BUS_CLOCK_443: sctrlHENSetSpeed(443, 221); break;
+        case CPU_BUS_CLOCK_CUSTOM:
+            if (se_config->custom_cpu_clock > 0 && se_config->custom_bus_clock > 0)
+                sctrlHENSetSpeed(se_config->custom_cpu_clock, se_config->custom_bus_clock);
+            break;
+    }
+
     return 0;
 }

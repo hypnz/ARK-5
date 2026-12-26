@@ -117,11 +117,10 @@ static int validate_module(SceModule *mod, u32 min_text)
  */
 static int validate_func_addr(u32 addr)
 {
-    if (addr == 0)
+    if (addr == 0 || addr < 0x08800000)
         return 0;
 
-    /* Must be in kernel memory range */
-    if (!IS_KERNEL_ADDR(addr))
+    if (addr & 3)
         return 0;
 
     return 1;
@@ -231,11 +230,12 @@ static void extract_hostname_from_url(const char *url)
  *                               char *scheme, unsigned short port,
  *                               int unknown);
  */
-static int hook_CreateConnection(int templateid, char *host,
-                                 char *scheme, unsigned short port,
-                                 int unknown)
+int hook_CreateConnection(int templateid, char *host,
+                          char *scheme, unsigned short port,
+                          int unknown)
 {
     int (*orig)(int, char *, char *, unsigned short, int);
+    u32 k1 = pspSdkSetK1(0);
     orig = (int (*)(int, char *, char *, unsigned short, int))
            g_orig_CreateConnection;
 
@@ -256,6 +256,8 @@ static int hook_CreateConnection(int templateid, char *host,
         }
     }
 
+    pspSdkSetK1(k1);
+
     /* Call original function */
     if (orig != NULL)
         return orig(templateid, host, scheme, port, unknown);
@@ -271,10 +273,11 @@ static int hook_CreateConnection(int templateid, char *host,
  *   int sceHttpCreateConnectionWithURL(int templateid,
  *                                      const char *url, int unknown);
  */
-static int hook_CreateConnectionURL(int templateid,
-                                    const char *url, int unknown)
+int hook_CreateConnectionURL(int templateid,
+                             const char *url, int unknown)
 {
     int (*orig)(int, const char *, int);
+    u32 k1 = pspSdkSetK1(0);
     orig = (int (*)(int, const char *, int))g_orig_CreateConnectionURL;
 
     /* Capture hostname from HTTPS URLs */
@@ -285,6 +288,8 @@ static int hook_CreateConnectionURL(int templateid,
             extract_hostname_from_url(url);
         }
     }
+
+    pspSdkSetK1(k1);
 
     /* Call original function */
     if (orig != NULL)
@@ -558,18 +563,22 @@ static int inject_sni_into_clienthello(const u8 *orig, int orig_len,
  *
  * For all other sends, passes through unchanged.
  */
-static int hook_InetSend(int s, const void *msg, SceSize len, int flags)
+int hook_InetSend(int s, const void *msg, SceSize len, int flags)
 {
     const u8 *data;
+    u32 k1 = pspSdkSetK1(0);
 
     /* Safety: original function must be valid */
-    if (g_orig_InetSend == NULL)
+    if (g_orig_InetSend == NULL) {
+        pspSdkSetK1(k1);
         return -1;
+    }
 
     /* Fast path: no SNI pending or buffer too small for ClientHello */
     if (!g_sni_active || g_send_buf == NULL || len < SNI_MIN_CLIENTHELLO_LEN ||
         g_sni_hostname_len <= 0)
     {
+        pspSdkSetK1(k1);
         return g_orig_InetSend(s, msg, len, flags);
     }
 
@@ -589,9 +598,10 @@ static int hook_InetSend(int s, const void *msg, SceSize len, int flags)
         g_sni_active = 0;
 
         if (new_len > 0) {
-            /* Send the modified ClientHello with SNI */
+            /* Send the modified ClientHello with SNI (k1 is 0 so kernel g_send_buf is valid) */
             int sent = g_orig_InetSend(s, g_send_buf,
                                        (SceSize)new_len, flags);
+            pspSdkSetK1(k1);
 
             /* Return the original length on success, so the caller
              * (the SSL library) believes its entire record was sent.
@@ -603,6 +613,7 @@ static int hook_InetSend(int s, const void *msg, SceSize len, int flags)
         /* injection failed — fall through to send original unchanged */
     }
 
+    pspSdkSetK1(k1);
     return g_orig_InetSend(s, msg, len, flags);
 }
 
@@ -611,92 +622,52 @@ static int hook_InetSend(int s, const void *msg, SceSize len, int flags)
 /*  Hook installation                                                 */
 /* ================================================================== */
 
-/**
- * Install send hook via import table patching.
- *
- * Searches for sceNetInetSend in the SSL module's import table first,
- * then in the HTTP module's.  Uses the same proven pattern as
- * cert_update.c: find import stub, verify J opcode, extract target,
- * save original, redirect.
- *
- * @param ssl_mod   sceSSL_Library module
- * @param http_mod  sceHTTP_Library module
- * @return 1 if hook installed, 0 if not found (safe fallback)
- */
 static int install_send_hook(SceModule *ssl_mod, SceModule *http_mod)
 {
-    u32 import_addr = 0;
-    u32 stub_instr;
-    u32 opcode;
-    u32 j_target;
+    int hooked = 0;
 
-    /* Try sceSSL_Library first — it's the most likely place for
-     * the socket send import since it handles TLS record I/O */
-    if (ssl_mod != NULL) {
-        import_addr = sctrlFindImportByNID(
-            ssl_mod, "sceNetInet", NID_sceNetInetSend);
+    /* Resolve original sceNetInetSend export */
+    if (g_orig_InetSend == NULL) {
+        u32 orig_addr = sctrlHENFindFunction("sceNetInet_Library", "sceNetInet", NID_sceNetInetSend);
+        if (orig_addr == 0)
+            orig_addr = sctrlHENFindFunction("sceNetInet_Service", "sceNetInet", NID_sceNetInetSend);
+        if (validate_func_addr(orig_addr))
+            g_orig_InetSend = (int (*)(int, const void *, SceSize, int))orig_addr;
     }
 
-    /* Fallback: try sceHTTP_Library */
-    if (import_addr == 0 && http_mod != NULL) {
-        import_addr = sctrlFindImportByNID(
-            http_mod, "sceNetInet", NID_sceNetInetSend);
-    }
-
-    if (import_addr == 0)
-        return 0;
-
-    /* Anti-brick: verify this looks like a MIPS J instruction.
-     *
-     * Import stubs are:
-     *   addr+0: J <target>    (opcode bits [31:26] = 000010 = 0x02)
-     *   addr+4: NOP or delay slot
-     */
-    stub_instr = _lw(import_addr);
-    opcode = (stub_instr >> 26) & 0x3F;
-
-    if (opcode != 0x02)  /* J opcode = 000010 = 0x02 */
-        return 0;
-
-    /* Extract original function address from J instruction:
-     *   target = (instr & 0x03FFFFFF) << 2 | (PC & 0xF0000000) */
-    j_target = (stub_instr & 0x03FFFFFF) << 2;
-    j_target |= (import_addr & 0xF0000000);
-
-    /* Only save the original on first hook — if called again after a
-     * module reload, the import stub already points to hook_InetSend,
-     * so the extracted J target would be OUR hook, creating an infinite
-     * recursion.  Matches the guard pattern in cert_update.c. */
     if (g_orig_InetSend == NULL)
-        g_orig_InetSend = (int (*)(int, const void *, SceSize, int))j_target;
+        return 0;
 
-    /* Redirect the import to our hook */
-    REDIRECT_FUNCTION(import_addr, hook_InetSend);
+    /* Hook via sctrlHookImportByNID (handles user-mode syscall stubs safely) */
+    if (ssl_mod != NULL &&
+        sctrlHookImportByNID(ssl_mod, "sceNetInet", NID_sceNetInetSend, hook_InetSend) >= 0) {
+        hooked = 1;
+    }
+    if (!hooked && http_mod != NULL &&
+        sctrlHookImportByNID(http_mod, "sceNetInet", NID_sceNetInetSend, hook_InetSend) >= 0) {
+        hooked = 1;
+    }
 
-    return 1;
+    return hooked;
 }
 
-/**
- * Install HTTP connection hooks via HIJACK_FUNCTION on exports.
- *
- * Uses sctrlHENFindFunction to locate the HTTP library's exported
- * functions, then HIJACK_FUNCTION to intercept all calls.  The
- * trampolines allow calling the original functions.
- *
- * @param http_mod  sceHTTP_Library module (for validation only)
- * @return Number of hooks installed (0-2)
- */
 static int install_http_hooks(SceModule *http_mod)
 {
     int hooks = 0;
     u32 addr;
+    (void)http_mod;
 
     /* Hook sceHttpCreateConnection */
     addr = sctrlHENFindFunction("sceHTTP_Library", "sceHttp",
                                 NID_sceHttpCreateConnection);
     if (validate_func_addr(addr)) {
-        HIJACK_FUNCTION(addr, hook_CreateConnection,
-                        g_orig_CreateConnection);
+        if (IS_KERNEL_ADDR(addr)) {
+            HIJACK_FUNCTION(addr, hook_CreateConnection, g_orig_CreateConnection);
+        } else {
+            if (g_orig_CreateConnection == NULL)
+                g_orig_CreateConnection = (void *)addr;
+            sctrlHENPatchSyscall((void *)addr, hook_CreateConnection);
+        }
         hooks++;
     }
 
@@ -704,8 +675,13 @@ static int install_http_hooks(SceModule *http_mod)
     addr = sctrlHENFindFunction("sceHTTP_Library", "sceHttp",
                                 NID_sceHttpCreateConnectionWithURL);
     if (validate_func_addr(addr)) {
-        HIJACK_FUNCTION(addr, hook_CreateConnectionURL,
-                        g_orig_CreateConnectionURL);
+        if (IS_KERNEL_ADDR(addr)) {
+            HIJACK_FUNCTION(addr, hook_CreateConnectionURL, g_orig_CreateConnectionURL);
+        } else {
+            if (g_orig_CreateConnectionURL == NULL)
+                g_orig_CreateConnectionURL = (void *)addr;
+            sctrlHENPatchSyscall((void *)addr, hook_CreateConnectionURL);
+        }
         hooks++;
     }
 

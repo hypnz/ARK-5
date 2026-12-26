@@ -83,7 +83,7 @@ static int validate_module(SceModule *mod, u32 min_text)
 {
     if (mod == NULL)
         return 0;
-    if (mod->text_addr == 0 || mod->text_addr < 0x88000000)
+    if (mod->text_addr == 0 || mod->text_addr < 0x08800000)
         return 0;
     if (mod->text_size < min_text)
         return 0;
@@ -91,14 +91,11 @@ static int validate_module(SceModule *mod, u32 min_text)
 }
 
 /**
- * Validate a function address extracted from an import stub.
+ * Validate a function address before hooking.
  */
 static int validate_func_addr(u32 addr)
 {
-    if (addr == 0)
-        return 0;
-    /* Must be in kernel space (consistent with IS_KERNEL_ADDR macro) */
-    if (!IS_KERNEL_ADDR(addr))
+    if (addr == 0 || addr < 0x08800000)
         return 0;
     /* Must be word-aligned */
     if (addr & 3)
@@ -438,13 +435,11 @@ static int dns_load_config(void)
  * @param retry     Number of retries
  * @return 0 on success, <0 on error
  */
-static int hook_ResolverStartNtoA(int rid, const char *hostname,
-                                  void *addr, unsigned int timeout,
-                                  int retry)
+int hook_ResolverStartNtoA(int rid, const char *hostname,
+                           void *addr, unsigned int timeout,
+                           int retry)
 {
-    /* Safety: original function must be valid */
-    if (g_orig_ResolverStartNtoA == NULL)
-        return -1;
+    u32 k1 = pspSdkSetK1(0);
 
     /* Check override table */
     if (hostname != NULL && addr != NULL) {
@@ -453,9 +448,16 @@ static int hook_ResolverStartNtoA(int rid, const char *hostname,
             /* Found in override table — write IP directly.
              * struct in_addr is just a u32 in network byte order. */
             *((u32 *)addr) = override_ip;
+            pspSdkSetK1(k1);
             return 0;  /* Success */
         }
     }
+
+    pspSdkSetK1(k1);
+
+    /* Safety: original function must be valid */
+    if (g_orig_ResolverStartNtoA == NULL)
+        return -1;
 
     /* Not in override table — use original resolver */
     return g_orig_ResolverStartNtoA(rid, hostname, addr, timeout, retry);
@@ -465,82 +467,46 @@ static int hook_ResolverStartNtoA(int rid, const char *hostname,
 /*  Hook installation                                                 */
 /* ------------------------------------------------------------------ */
 
-/**
- * Install DNS override hooks.
- *
- * Two strategies, tried in order:
- *   1. Import hooking: redirect the sceNetResolverStartNtoA import
- *      stub in sceNet_Service (if available).
- *   2. Export hooking: HIJACK_FUNCTION on the resolver module's
- *      export.  This is the preferred path — it hooks all callers
- *      regardless of which module imports the resolver.
- *
- * Called when sceNetApctl_Library loads, which guarantees the
- * resolver module is already loaded.
- */
 static int install_resolver_hook(SceModule *net_mod)
 {
-    u32 import_addr;
-    u32 instr;
-    u32 j_target;
+    int hooked = 0;
 
-    /* Strategy 1: Hook the import of sceNetResolverStartNtoA in net_mod.
-     * Skip if net_mod is NULL (sceNet_Service not found). */
-    if (net_mod == NULL)
-        goto strategy2;
-
-    import_addr = sctrlFindImportByNID(
-        net_mod,
-        "sceNetResolver",           /* library name */
-        NID_sceNetResolverStartNtoA /* NID */
+    /* Locate original sceNetResolverStartNtoA export */
+    u32 func_addr = sctrlHENFindFunction(
+        "sceNetResolver_Service",
+        "sceNetResolver",
+        NID_sceNetResolverStartNtoA
     );
-
-    if (import_addr != 0) {
-        /* Verify this is a MIPS J instruction (opcode bits [31:26] = 0x02) */
-        instr = _lw(import_addr);
-        if ((instr >> 26) != 0x02) {
-            /* Not a jump — unexpected stub format */
-            return 0;
-        }
-
-        /* Extract the J target address:
-         * J target = (instr[25:0] << 2) | (import_addr & 0xF0000000) */
-        j_target = ((instr & 0x03FFFFFF) << 2) | (import_addr & 0xF0000000);
-
-        /* Validate the target address */
-        if (!validate_func_addr(j_target))
-            return 0;
-
-        /* Save original function pointer (only if not already saved) */
-        if (g_orig_ResolverStartNtoA == NULL) {
-            g_orig_ResolverStartNtoA = (void *)j_target;
-        }
-
-        /* Redirect import to our hook */
-        REDIRECT_FUNCTION(import_addr, hook_ResolverStartNtoA);
-        return 1;
-    }
-
-    /* Strategy 2: Hook the resolver export directly.
-     * Find sceNetResolverStartNtoA in the sceNetResolver_Service module. */
-strategy2:
-    {
-        u32 func_addr = sctrlHENFindFunction(
-            "sceNetResolver_Service",  /* module name */
-            "sceNetResolver",          /* library name */
+    if (func_addr == 0) {
+        func_addr = sctrlHENFindFunction(
+            "sceNetResolver_Library",
+            "sceNetResolver",
             NID_sceNetResolverStartNtoA
         );
+    }
 
-        if (func_addr != 0 && validate_func_addr(func_addr)) {
-            /* Use HIJACK_FUNCTION for export hooking.
-             * The macro creates a trampoline and assigns it to the
-             * function pointer so we can call the original. */
+    if (validate_func_addr(func_addr)) {
+        if (IS_KERNEL_ADDR(func_addr)) {
             HIJACK_FUNCTION(func_addr, hook_ResolverStartNtoA, g_orig_ResolverStartNtoA);
-            return 1;
+            hooked = 1;
+        } else {
+            if (g_orig_ResolverStartNtoA == NULL)
+                g_orig_ResolverStartNtoA = (void *)func_addr;
+            sctrlHENPatchSyscall((void *)func_addr, hook_ResolverStartNtoA);
+            hooked = 1;
         }
     }
 
-    return 0;
+    /* Also hook import stubs via sctrlHookImportByNID (handles user syscalls safely) */
+    if (net_mod != NULL && g_orig_ResolverStartNtoA != NULL) {
+        if (sctrlHookImportByNID(net_mod, "sceNetResolver",
+                                 NID_sceNetResolverStartNtoA,
+                                 hook_ResolverStartNtoA) >= 0) {
+            hooked = 1;
+        }
+    }
+
+    return hooked;
 }
 
 /* ------------------------------------------------------------------ */

@@ -101,34 +101,20 @@ static int validate_module(SceModule *mod, u32 min_text_size,
                            u32 sig_off_1, u32 sig_expect_1,
                            u32 sig_off_2, u32 sig_expect_2)
 {
-    u32 addr;
-    u32 instr;
+    (void)sig_off_1;
+    (void)sig_expect_1;
+    (void)sig_off_2;
+    (void)sig_expect_2;
 
     /* Null pointer guard */
     if (mod == NULL)
         return -1;
 
-    addr = mod->text_addr;
-    if (addr == 0)
+    if (mod->text_addr == 0 || mod->text_addr < 0x08800000)
         return -1;
 
     /* Text segment size check */
     if (mod->text_size < min_text_size)
-        return -1;
-
-    /* Bounds check: signatures must be within text segment */
-    if (sig_off_1 + 4 > mod->text_size)
-        return -1;
-    if (sig_off_2 + 4 > mod->text_size)
-        return -1;
-
-    /* MIPS instruction signature verification */
-    instr = _lw(addr + sig_off_1);
-    if ((instr & SSL_SIG_MASK) != sig_expect_1)
-        return -1;
-
-    instr = _lw(addr + sig_off_2);
-    if ((instr & SSL_SIG_MASK) != sig_expect_2)
         return -1;
 
     return 0;

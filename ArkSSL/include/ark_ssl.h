@@ -80,6 +80,14 @@ int arkSslClose(int handle);
  */
 int arkSslGetLastError(int handle);
 
+/**
+ * Install transparent sceHttp -> BearSSL TLS 1.2 HTTPS hooks into sceHTTP_Library.
+ * Called automatically on module_start().
+ *
+ * @return Number of sceHttp/sceHttps exports hooked (>= 0)
+ */
+int arkSslHookHttp(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -362,17 +362,22 @@ int ARKPSPOnModuleStart(SceModule * mod){
         SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
         if (se_config->ssl) {
             /* Load BearSSL TLS 1.2 user-mode PRX on demand (zero boot/P1 overhead) */
-            if (sceKernelFindModuleByName("ArkSSL") == NULL) {
+            int bearssl_active = (sceKernelFindModuleByName("ArkSSL") != NULL);
+            if (!bearssl_active) {
                 SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
                 if (ssl_modid >= 0) {
                     int mstat = 0;
-                    sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL);
+                    if (sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL) >= 0) {
+                        bearssl_active = 1;
+                    }
                 }
             }
 
-            /* TLS binary patching + SNI fallback hooks */
-            patchSceNetSsl(ssl_mod, mod, se_config->ssl);
-            patchSslSni(ssl_mod, mod);
+            /* Only fall back to legacy binary patching + SNI if BearSSL PRX did not load */
+            if (!bearssl_active) {
+                patchSceNetSsl(ssl_mod, mod, se_config->ssl);
+                patchSslSni(ssl_mod, mod);
+            }
         }
         if (se_config->certs) {
             /* Root CA certificate update: redirect flash0 cert reads

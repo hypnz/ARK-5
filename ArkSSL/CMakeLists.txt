@@ -39,6 +39,7 @@ add_prx_module(arkssl exports.exp)
 
 target_sources(arkssl PRIVATE
    src/ark_ssl.c
+   src/http_shim.c
 )
 
 target_compile_options(arkssl PRIVATE
@@ -62,15 +63,18 @@ target_link_options(arkssl PRIVATE
    -Wl,--undefined=arkSslWrite
    -Wl,--undefined=arkSslClose
    -Wl,--undefined=arkSslGetLastError
+   -Wl,--undefined=arkSslHookHttp
 )
 
 target_link_libraries(arkssl PRIVATE
    -nostartfiles
    -nodefaultlibs
    bearssl
+   pspsystemctrl_user
    pspsysc_user
    gcc
    pspnet_inet
+   pspnet_resolver
    psprtc
    pspmodinfo
    pspuser

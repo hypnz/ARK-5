@@ -29,7 +29,7 @@ void abort(void) { sceKernelExitDeleteThread(-1); for (;;) {} }
 void _exit(int status) { (void)status; sceKernelExitDeleteThread(-1); for (;;) {} }
 
 /* Partition-2 (user RAM) allocator — safe in any PRX without newlib _start/sbrk */
-static void *ark_alloc(size_t size)
+void *ark_alloc(size_t size)
 {
     SceUID id = sceKernelAllocPartitionMemory(PSP_MEMORY_PARTITION_USER, "ArkSSL", PSP_SMEM_Low, (SceSize)(size + sizeof(SceUID)), NULL);
     if (id < 0)
@@ -43,7 +43,7 @@ static void *ark_alloc(size_t size)
     return (void *)(p + 1);
 }
 
-static void ark_free(void *ptr)
+void ark_free(void *ptr)
 {
     if (!ptr)
         return;
@@ -524,6 +524,7 @@ int module_start(SceSize args, void *argp)
     (void)args;
     (void)argp;
     arkSslInit(NULL);
+    arkSslHookHttp();
     return 0;
 }
 

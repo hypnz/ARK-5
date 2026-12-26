@@ -829,20 +829,25 @@ void findAllTranslatableStrings(){
     memset(language_strings, 0, sizeof(language_strings));
     n_translated = 0;
 
-    language_strings[n_translated++].orig = "xmbmsg_system_update";
-    language_strings[n_translated++].orig = "xmbmsgtop_sysconf_configuration";
-    language_strings[n_translated++].orig = "xmbmsgtop_sysconf_plugins";
-    language_strings[n_translated++].orig = "xmbmsgtop_custom_launcher";
-    language_strings[n_translated++].orig = "xmbmsgtop_custom_app";
-    language_strings[n_translated++].orig = "xmbmsgtop_time_machine";
-    
-    for (int i=0; i<NELEMS(xmbitems); i++){
+    static const char* base_strings[] = {
+        "xmbmsg_system_update",
+        "xmbmsgtop_sysconf_configuration",
+        "xmbmsgtop_sysconf_plugins",
+        "xmbmsgtop_custom_launcher",
+        "xmbmsgtop_custom_app",
+        "xmbmsgtop_time_machine",
+    };
+    for (int i=0; i<NELEMS(base_strings) && n_translated < MAX_LANG_STRINGS; i++){
+        language_strings[n_translated++].orig = (char*)base_strings[i];
+    }
+
+    for (int i=0; i<NELEMS(xmbitems) && n_translated + 1 < MAX_LANG_STRINGS; i++){
         language_strings[n_translated++].orig = xmbitems[i].item;
         language_strings[n_translated++].orig = xmbitems[i].desc;
     }
 
     for (int i=0; i<NELEMS(item_opts); i++){
-        for (int j=0; j<item_opts[i].n; j++){
+        for (int j=0; j<item_opts[i].n && n_translated < MAX_LANG_STRINGS; j++){
             language_strings[n_translated++].orig = item_opts[i].c[j];
         }
     }

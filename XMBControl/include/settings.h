@@ -5,7 +5,7 @@
 
 #define LINE_BUFFER_SIZE 256
 #define LINE_TOKEN_DELIMITER ','
-#define MAX_LANG_STRINGS 256
+#define MAX_LANG_STRINGS 512
 
 enum{
     DISABLED,

@@ -236,7 +236,13 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
 
             // handle brick protection system
             if (se_config.brick_protect) {
-                brickProtectInit();
+                if (se_config.custom_update) {
+                    // Full protection during flash/update stage
+                    brickProtectInit();
+                } else {
+                    // Lightweight config validation only on normal boot
+                    brickProtectValidateOnly();
+                }
             }
 
             // handle exFAT filesystem support
@@ -292,8 +298,8 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
             if (on_system_booted_handler)
                 on_system_booted_handler();
 
-            // brick protection: mark boot as successful now that the system is stable
-            if (se_config.brick_protect) {
+            // brick protection: mark boot as successful (only relevant during flash stage)
+            if (se_config.brick_protect && se_config.custom_update) {
                 brickProtectBootSuccess();
             }
 

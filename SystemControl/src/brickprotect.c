@@ -350,7 +350,17 @@ static int verifyModuleIntegrity(void)
 }
 
 /* ----------------------------------------------------------------
- * Main Init: orchestrate all protection layers
+ * Lightweight Init: config validation only (runs every boot)
+ * ---------------------------------------------------------------- */
+void brickProtectValidateOnly(void)
+{
+    /* Just clamp config fields to safe ranges — no file I/O */
+    brickProtectValidateConfig(&se_config);
+}
+
+/* ----------------------------------------------------------------
+ * Full Init: all protection layers (runs only during flash stage)
+ * Called when se_config.custom_update is active.
  * ---------------------------------------------------------------- */
 void brickProtectInit(void)
 {

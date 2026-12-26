@@ -51,6 +51,13 @@ typedef struct {
 void brickProtectInit(void);
 
 /*
+ * Lightweight validation only — no file I/O.
+ * Called on every normal boot to clamp config fields.
+ * Full protection (brickProtectInit) is reserved for flash stage.
+ */
+void brickProtectValidateOnly(void);
+
+/*
  * Mark the current boot as successful.
  * Called after system has fully booted and is stable.
  * Resets the consecutive fail counter to 0.

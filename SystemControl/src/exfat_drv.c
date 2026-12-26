@@ -109,18 +109,14 @@ static int exfat_IoOpen(PspIoDrvFileArg *arg, char *file, int flags, SceMode mod
         return orig_IoOpen ? orig_IoOpen(arg, file, flags, mode) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
     ExfatFileHandle *handle = alloc_handle();
     if (!handle) {
-        sceKernelSignalSema(g_exfat_volume.mutex, 1);
         return -1;
     }
 
     int ret = exfatOpen(&g_exfat_volume, file, flags, handle);
     if (ret < 0) {
         free_handle(handle);
-        sceKernelSignalSema(g_exfat_volume.mutex, 1);
         return ret;
     }
 
@@ -130,7 +126,6 @@ static int exfat_IoOpen(PspIoDrvFileArg *arg, char *file, int flags, SceMode mod
     /* Sync PSP's file_pos with handle position (important for O_APPEND) */
     arg->file_pos = (s64)handle->position;
 
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return 0;
 }
 
@@ -143,13 +138,10 @@ static int exfat_IoClose(PspIoDrvFileArg *arg)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
     exfatClose(&g_exfat_volume, handle);
     free_handle(handle);
     arg->arg = NULL;
 
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return 0;
 }
 
@@ -162,14 +154,11 @@ static int exfat_IoRead(PspIoDrvFileArg *arg, char *data, int len)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
     int ret = exfatRead(&g_exfat_volume, handle, data, len);
 
     /* Update the file_pos in the driver arg for consistency */
     arg->file_pos = handle->position;
 
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return ret;
 }
 
@@ -182,12 +171,9 @@ static int exfat_IoWrite(PspIoDrvFileArg *arg, const char *data, int len)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
     int ret = exfatWrite(&g_exfat_volume, handle, data, len);
     arg->file_pos = handle->position;
 
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return ret;
 }
 
@@ -200,14 +186,11 @@ static SceOff exfat_IoLseek(PspIoDrvFileArg *arg, SceOff ofs, int whence)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
     SceOff ret = exfatSeek(&g_exfat_volume, handle, ofs, whence);
     if (ret >= 0) {
         arg->file_pos = ret;
     }
 
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return ret;
 }
 
@@ -237,10 +220,7 @@ static int exfat_IoRemove(PspIoDrvFileArg *arg, const char *name)
         return orig_IoRemove ? orig_IoRemove(arg, name) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-    int ret = exfatRemove(&g_exfat_volume, name);
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
-    return ret;
+    return exfatRemove(&g_exfat_volume, name);
 }
 
 static int exfat_IoMkdir(PspIoDrvFileArg *arg, const char *name, SceMode mode)
@@ -249,10 +229,7 @@ static int exfat_IoMkdir(PspIoDrvFileArg *arg, const char *name, SceMode mode)
         return orig_IoMkdir ? orig_IoMkdir(arg, name, mode) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-    int ret = exfatMkdir(&g_exfat_volume, name);
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
-    return ret;
+    return exfatMkdir(&g_exfat_volume, name);
 }
 
 static int exfat_IoRmdir(PspIoDrvFileArg *arg, const char *name)
@@ -261,10 +238,7 @@ static int exfat_IoRmdir(PspIoDrvFileArg *arg, const char *name)
         return orig_IoRmdir ? orig_IoRmdir(arg, name) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-    int ret = exfatRmdir(&g_exfat_volume, name);
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
-    return ret;
+    return exfatRmdir(&g_exfat_volume, name);
 }
 
 static int exfat_IoDopen(PspIoDrvFileArg *arg, const char *dirname)
@@ -273,24 +247,19 @@ static int exfat_IoDopen(PspIoDrvFileArg *arg, const char *dirname)
         return orig_IoDopen ? orig_IoDopen(arg, dirname) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
     ExfatFileHandle *handle = alloc_handle();
     if (!handle) {
-        sceKernelSignalSema(g_exfat_volume.mutex, 1);
         return -1;
     }
 
     int ret = exfatDopen(&g_exfat_volume, dirname, handle);
     if (ret < 0) {
         free_handle(handle);
-        sceKernelSignalSema(g_exfat_volume.mutex, 1);
         return ret;
     }
 
     arg->arg = handle;
 
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
     return 0;
 }
 
@@ -326,12 +295,7 @@ static int exfat_IoDread(PspIoDrvFileArg *arg, SceIoDirent *dir)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
-    int ret = exfatDread(&g_exfat_volume, handle, dir);
-
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
-    return ret;
+    return exfatDread(&g_exfat_volume, handle, dir);
 }
 
 static int exfat_IoGetstat(PspIoDrvFileArg *arg, const char *file, SceIoStat *stat)
@@ -340,12 +304,7 @@ static int exfat_IoGetstat(PspIoDrvFileArg *arg, const char *file, SceIoStat *st
         return orig_IoGetstat ? orig_IoGetstat(arg, file, stat) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-
-    int ret = exfatGetstat(&g_exfat_volume, file, stat);
-
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
-    return ret;
+    return exfatGetstat(&g_exfat_volume, file, stat);
 }
 
 static int exfat_IoChstat(PspIoDrvFileArg *arg, const char *file, SceIoStat *stat, int bits)
@@ -364,10 +323,7 @@ static int exfat_IoRename(PspIoDrvFileArg *arg, const char *oldname, const char 
         return orig_IoRename ? orig_IoRename(arg, oldname, newname) : -1;
     }
 
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
-    int ret = exfatRename(&g_exfat_volume, oldname, newname);
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
-    return ret;
+    return exfatRename(&g_exfat_volume, oldname, newname);
 }
 
 static int exfat_IoChdir(PspIoDrvFileArg *arg, const char *dir)
@@ -378,9 +334,7 @@ static int exfat_IoChdir(PspIoDrvFileArg *arg, const char *dir)
 
     /* PSP filesystem doesn't really use chdir — just validate path exists */
     SceIoStat stat;
-    sceKernelWaitSema(g_exfat_volume.mutex, 1, NULL);
     int ret = exfatGetstat(&g_exfat_volume, dir, &stat);
-    sceKernelSignalSema(g_exfat_volume.mutex, 1);
 
     if (ret < 0) return ret;
     if (!(stat.st_mode & FIO_S_IFDIR)) return -1;

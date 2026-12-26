@@ -282,6 +282,14 @@ void brickProtectValidateConfig(SEConfigARK *config)
 
     /* Launcher mode */
     if (config->launcher_mode > 1)   config->launcher_mode = 0;
+
+    /* ISO cache partition: only 2 (user) or 11 (automatic) are valid */
+    if (config->iso_cache_partition != 2 && config->iso_cache_partition != 11) {
+        config->iso_cache_partition = 2;
+    }
+
+    /* Brick protect: boolean */
+    if (config->brick_protect > 1)   config->brick_protect = 1;
 }
 
 /* ----------------------------------------------------------------

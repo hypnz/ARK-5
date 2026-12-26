@@ -1376,7 +1376,7 @@ int exfatDread(ExfatVolume *vol, ExfatFileHandle *handle, SceIoDirent *dirent)
 
     if (ret <= 0) { sceKernelSignalSema(vol->mutex, 1); return ret; } /* 0 = end, <0 = error */
 
-    handle->dir_offset = (u32)offset;
+    handle->dir_offset = offset;
 
     /* Fill PSP dirent */
     memset(dirent, 0, sizeof(*dirent));

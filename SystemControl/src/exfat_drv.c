@@ -138,9 +138,21 @@ static int exfat_IoClose(PspIoDrvFileArg *arg)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
+    /* Call exfatClose BEFORE acquiring g_handle_mutex to avoid ABBA deadlock:
+     * exfatClose() acquires vol->mutex internally, while other paths
+     * (e.g. exfatOpen -> alloc_handle) acquire vol->mutex then g_handle_mutex.
+     * Holding g_handle_mutex while calling exfatClose would invert that order. */
     exfatClose(&g_exfat_volume, handle);
+
+    /* Now free the handle slot under its own mutex */
+    if (g_handle_mutex >= 0)
+        sceKernelWaitSema(g_handle_mutex, 1, NULL);
+
     free_handle(handle);
     arg->arg = NULL;
+
+    if (g_handle_mutex >= 0)
+        sceKernelSignalSema(g_handle_mutex, 1);
 
     return 0;
 }
@@ -272,11 +284,16 @@ static int exfat_IoDclose(PspIoDrvFileArg *arg)
     ExfatFileHandle *handle = (ExfatFileHandle *)arg->arg;
     if (!handle) return -1;
 
-    /* Mutex around close+free to prevent handle reuse race */
+    /* Call exfatClose BEFORE acquiring g_handle_mutex to avoid ABBA deadlock:
+     * exfatClose() acquires vol->mutex internally, while other paths
+     * (e.g. exfatOpen -> alloc_handle) acquire vol->mutex then g_handle_mutex.
+     * Holding g_handle_mutex while calling exfatClose would invert that order. */
+    exfatClose(&g_exfat_volume, handle);
+
+    /* Now free the handle slot under its own mutex */
     if (g_handle_mutex >= 0)
         sceKernelWaitSema(g_handle_mutex, 1, NULL);
 
-    exfatClose(&g_exfat_volume, handle);
     free_handle(handle);
     arg->arg = NULL;
 

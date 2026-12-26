@@ -292,6 +292,11 @@ static int ARKSyspatchOnModuleStart(SceModule * mod)
             if (on_system_booted_handler)
                 on_system_booted_handler();
 
+            // brick protection: mark boot as successful now that the system is stable
+            if (se_config.brick_protect) {
+                brickProtectBootSuccess();
+            }
+
             ark_config.recovery = 0; // reset recovery mode for next reboot
 
             // Boot Complete Action done

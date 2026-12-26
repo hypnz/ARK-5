@@ -28,9 +28,6 @@ extern SEConfigARK se_config;
 /* Original sceIoOpen function pointer for flash write guard */
 static SceUID (*orig_sceIoOpen)(const char *, int, SceMode) = NULL;
 
-/* Flash write guard trampoline buffer — 5 words for HIJACK_FUNCTION */
-static u32 flash_guard_trampoline[5];
-
 /* Flag to track if boot success has been signaled */
 static int boot_success_signaled = 0;
 
@@ -217,7 +214,7 @@ void brickProtectValidateConfig(SEConfigARK *config)
     /* Boolean fields: clamp to 0/1 */
     if (config->usbcharge > 1)       config->usbcharge = 1;
     if (config->qaflags > 1)         config->qaflags = 1;
-    if (config->msspeed > 1)         config->msspeed = 1;
+    if (config->msspeed > 3)         config->msspeed = 1;
     if (config->disable_pause > 1)   config->disable_pause = 1;
     if (config->hidedlc > 1)         config->hidedlc = 1;
     if (config->hidemac > 1)         config->hidemac = 1;
@@ -234,6 +231,14 @@ void brickProtectValidateConfig(SEConfigARK *config)
     if (config->fps_patch > 1)       config->fps_patch = 1;
     if (config->battery_step_down > 1) config->battery_step_down = 1;
     if (config->clockmgr_enabled > 1)  config->clockmgr_enabled = 1;
+
+    /* cpubus_clock: clamp to cpubus_clocks enum (0-8) */
+    if (config->cpubus_clock > 8)    config->cpubus_clock = 0;
+
+    /* Regions */
+    if (config->umdregion > 3)       config->umdregion = 0;
+    if (config->vshregion > 13)      config->vshregion = 0;
+    if (config->custom_update > 1)   config->custom_update = 0;
 
     /* Multi-value fields: clamp to valid range */
     if (config->wpa2 > 3)            config->wpa2 = 0;
@@ -322,8 +327,8 @@ static int verifyModuleIntegrity(void)
 {
     /* Critical module paths that must exist for the system to function */
     static const char *critical_modules[] = {
-        "flash0:/kd/systemctrl.prx",
-        "flash0:/kd/vshctrl.prx",
+        "flash0:/kd/ark_systemctrl.prx",
+        "flash0:/kd/ark_vshctrl.prx",
         NULL
     };
 
@@ -396,9 +401,9 @@ void brickProtectInit(void)
         writeBootCounter(&bc);
     }
 
-    /* Mark boot as successful immediately after all checks pass.
-     * The system is now in a safe state. */
-    brickProtectBootSuccess();
+    /* Boot success is NOT called here — the caller (syspatch.c) is
+     * responsible for calling brickProtectBootSuccess() after the
+     * system has fully booted and is stable (VSH loaded, etc.). */
 }
 
 /* ----------------------------------------------------------------

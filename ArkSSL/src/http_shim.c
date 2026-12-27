@@ -478,6 +478,33 @@ static int hook_AddExtraHeader(int id, char *name, char *value, int mode)
     return orig_AddExtraHeader ? orig_AddExtraHeader(id, name, value, mode) : -1;
 }
 
+static void ark_ssl_log_line(const char *host, const char *stage, int val)
+{
+    char line[160];
+    int len = 0;
+    buf_append_str(line, &len, sizeof(line), host ? host : "?");
+    buf_append_str(line, &len, sizeof(line), " ");
+    buf_append_str(line, &len, sizeof(line), stage);
+    buf_append_str(line, &len, sizeof(line), "=");
+    if (val < 0) {
+        buf_append_str(line, &len, sizeof(line), "-");
+        char num[24];
+        format_u64_dec((u64)(-(s64)val), num);
+        buf_append_str(line, &len, sizeof(line), num);
+    } else {
+        char num[24];
+        format_u64_dec((u64)val, num);
+        buf_append_str(line, &len, sizeof(line), num);
+    }
+    buf_append_str(line, &len, sizeof(line), "\n");
+
+    SceUID fd = sceIoOpen("ms0:/ark_ssl.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+    if (fd >= 0) {
+        sceIoWrite(fd, line, len);
+        sceIoClose(fd);
+    }
+}
+
 static int resolve_hostname(const char *host, u32 *out_ip)
 {
     if (parse_ipv4(host, out_ip))
@@ -489,13 +516,17 @@ static int resolve_hostname(const char *host, u32 *out_ip)
     int rid = -1;
     int res = sceNetResolverCreate(&rid, rbuf, 1024);
     if (res < 0) {
-        ark_free(rbuf);
-        return res;
+        sceNetResolverInit();
+        res = sceNetResolverCreate(&rid, rbuf, 1024);
+        if (res < 0) {
+            ark_free(rbuf);
+            return res;
+        }
     }
 
     struct in_addr addr;
     memset(&addr, 0, sizeof(addr));
-    res = sceNetResolverStartNtoA(rid, host, &addr, 2, 3);
+    res = sceNetResolverStartNtoA(rid, host, &addr, 5, 3);
     sceNetResolverDelete(rid);
     ark_free(rbuf);
 
@@ -548,21 +579,29 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
 
     /* 1. DNS resolve */
     u32 ip = 0;
-    if (resolve_hostname(c->host, &ip) < 0)
+    int dns_res = resolve_hostname(c->host, &ip);
+    if (dns_res < 0) {
+        ark_ssl_log_line(c->host, "dns_err", dns_res);
         return -1;
+    }
 
-    /* 2. TCP connect */
+    /* 2. TCP connect (PSP BSD sockaddr_in requires sin_len!) */
     int sock = sceNetInetSocket(AF_INET, SOCK_STREAM, 0);
-    if (sock < 0)
+    if (sock < 0) {
+        ark_ssl_log_line(c->host, "sock_err", sock);
         return -2;
+    }
 
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
+    sin.sin_len = sizeof(sin);
     sin.sin_family = AF_INET;
     sin.sin_port = (u16)((c->port >> 8) | (c->port << 8));
     sin.sin_addr.s_addr = ip;
 
-    if (sceNetInetConnect(sock, (struct sockaddr *)&sin, sizeof(sin)) < 0) {
+    int cres = sceNetInetConnect(sock, (struct sockaddr *)&sin, sizeof(sin));
+    if (cres < 0) {
+        ark_ssl_log_line(c->host, "tcp_err", cres);
         sceNetInetClose(sock);
         return -3;
     }
@@ -573,13 +612,18 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
         /* Retry with NO_VERIFY on a fresh TCP socket if cert/clock failed */
         sceNetInetClose(sock);
         sock = sceNetInetSocket(AF_INET, SOCK_STREAM, 0);
-        if (sock < 0) return -4;
+        if (sock < 0) {
+            ark_ssl_log_line(c->host, "sock2_err", sock);
+            return -4;
+        }
         if (sceNetInetConnect(sock, (struct sockaddr *)&sin, sizeof(sin)) < 0) {
+            ark_ssl_log_line(c->host, "tcp2_err", -5);
             sceNetInetClose(sock);
             return -5;
         }
         ssl_h = arkSslConnect(sock, c->host, ARK_SSL_FLAG_NO_VERIFY);
         if (ssl_h < 0) {
+            ark_ssl_log_line(c->host, "tls_err", ssl_h);
             sceNetInetClose(sock);
             return -6;
         }
@@ -624,12 +668,14 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
     int w = arkSslWrite(r->ssl_handle, reqbuf, rlen);
     ark_free(reqbuf);
     if (w < 0) {
+        ark_ssl_log_line(c->host, "write_err", w);
         close_req_transport(r);
         return -8;
     }
 
     if (data && datasize > 0) {
         if (arkSslWrite(r->ssl_handle, data, (int)datasize) < 0) {
+            ark_ssl_log_line(c->host, "body_err", -9);
             close_req_transport(r);
             return -9;
         }
@@ -654,6 +700,7 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
     }
 
     if (!hdr_end) {
+        ark_ssl_log_line(c->host, "hdr_err", total);
         ark_free(hbuf);
         close_req_transport(r);
         return -11;
@@ -677,6 +724,7 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
     r->sent = 1;
 
     parse_response_headers(r);
+    ark_ssl_log_line(c->host, "ok_http", r->status_code);
     return 0;
 }
 

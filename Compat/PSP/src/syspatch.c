@@ -250,11 +250,13 @@ void processSettings(){
 
 static void ark_ssl_klog(const char *msg)
 {
+    u32 k1 = pspSdkSetK1(0);
     SceUID fd = sceIoOpen("ms0:/ark_ssl.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
     if (fd >= 0) {
         sceIoWrite(fd, msg, strlen(msg));
         sceIoClose(fd);
     }
+    pspSdkSetK1(k1);
 }
 
 static int ark_ssl_loader_thread(SceSize args, void *argp)
@@ -262,6 +264,7 @@ static int ark_ssl_loader_thread(SceSize args, void *argp)
     (void)args;
     (void)argp;
     sceKernelDelayThread(50000); /* Let SceHttp_Library finish starting first */
+    ark_ssl_klog("loader: enter\n");
     if (sceKernelFindModuleByName("ArkSSL") == NULL) {
         SceKernelLMOption opt;
         memset(&opt, 0, sizeof(opt));
@@ -274,6 +277,9 @@ static int ark_ssl_loader_thread(SceSize args, void *argp)
         SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, &opt);
         if (ssl_modid < 0) {
             ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
+        }
+        if (ssl_modid < 0) {
+            ssl_modid = sceKernelLoadModule("ms0:/PSP/SAVEDATA/ARK_01234/ark_ssl.prx", 0, &opt);
         }
         int start_res = -1;
         if (ssl_modid >= 0) {
@@ -411,7 +417,7 @@ int ARKPSPOnModuleStart(SceModule * mod){
             /* Load BearSSL TLS 1.2 user-mode PRX asynchronously on a 1-shot thread
              * so we never recurse into sceModuleManager during SceHttp_Library start. */
             if (sceKernelFindModuleByName("ArkSSL") == NULL) {
-                SceUID thid = sceKernelCreateThread("ArkSslLoader", ark_ssl_loader_thread, 0x20, 0x1000, 0, NULL);
+                SceUID thid = sceKernelCreateThread("ArkSslLoader", ark_ssl_loader_thread, 0x20, 0x4000, 0, NULL);
                 if (thid >= 0) {
                     sceKernelStartThread(thid, 0, NULL);
                 }

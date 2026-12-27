@@ -429,7 +429,7 @@ int ARKPSPOnModuleStart(SceModule * mod){
         SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSsl_Module");
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("SceSsl_Module");
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
-        if (se_config->ssl) {
+        if (se_config->ssl || se_config->certs) {
             /* Load BearSSL TLS 1.2 user-mode PRX asynchronously on a 1-shot thread
              * so we never recurse into sceModuleManager during SceHttp_Library start.
              * Must clear k1 because ARKPSPOnModuleStart inherits user k1 from browser! */

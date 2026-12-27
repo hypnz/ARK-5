@@ -1666,6 +1666,11 @@ int vshSetRegistryValuePatched(u32 *option, char *name, int size, int *value)
                         se_config.usbdevice_rdonly = config.usbreadonly;
                         sctrlSESetConfig((SEConfig*)&se_config);
                     }
+                    else if (i == SSL_SUPPORT || i == CERT_UPDATE){
+                        se_config.ssl = config.ssl;
+                        se_config.certs = config.certs;
+                        sctrlSESetConfig((SEConfig*)&se_config);
+                    }
                     else if (i == CONFIRM_BUTTON){
                         u32 value = config.confirmbtn;
                         vctrlSetRegistryValue("/CONFIG/SYSTEM/XMB", "button_assign", value);

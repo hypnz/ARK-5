@@ -408,8 +408,24 @@ int ARKPSPOnModuleStart(SceModule * mod){
      * Anti-brick: patchSceNetSsl validates everything before patching.
      * On ANY failure, the original TLS 1.0 stack remains active.
      */
+    /* Diagnostic: log any HTTP/SSL/HTML module name + se_config->ssl */
+    if (strstr(mod->modname, "Http") || strstr(mod->modname, "HTTP") || strstr(mod->modname, "http") ||
+        strstr(mod->modname, "Ssl")  || strstr(mod->modname, "SSL")  || strstr(mod->modname, "ssl")  ||
+        strstr(mod->modname, "html")) {
+        char dbg[96];
+        int n = 0;
+        const char *m = mod->modname;
+        dbg[n++] = 'M'; dbg[n++] = ':';
+        while (*m && n < 64) dbg[n++] = *m++;
+        dbg[n++] = ' '; dbg[n++] = 's'; dbg[n++] = '=';
+        dbg[n++] = (char)('0' + (se_config->ssl & 7));
+        dbg[n++] = '\n'; dbg[n] = '\0';
+        ark_ssl_klog(dbg);
+    }
+
     if (strcmp(mod->modname, "SceHttp_Library") == 0 ||
-        strcmp(mod->modname, "sceHTTP_Library") == 0) {
+        strcmp(mod->modname, "sceHTTP_Library") == 0 ||
+        strcmp(mod->modname, "sceHttp_Library") == 0) {
         SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSsl_Module");
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("SceSsl_Module");
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
@@ -422,6 +438,12 @@ int ARKPSPOnModuleStart(SceModule * mod){
                 SceUID thid = sceKernelCreateThread("ArkSslLoader", ark_ssl_loader_thread, 0x20, 0x4000, 0, NULL);
                 if (thid >= 0) {
                     sceKernelStartThread(thid, 0, NULL);
+                } else {
+                    static const char hex[] = "0123456789ABCDEF";
+                    char tbuf[32];
+                    memcpy(tbuf, "th_err=0x00000000\n", 19);
+                    for (int i = 0; i < 8; i++) tbuf[9 + i] = hex[((unsigned)thid >> (28 - i * 4)) & 0xF];
+                    ark_ssl_klog(tbuf);
                 }
             }
             pspSdkSetK1(k1);
@@ -436,6 +458,11 @@ int ARKPSPOnModuleStart(SceModule * mod){
 
 
     if (strcmp(mod->modname, "vsh_module") == 0){
+        char vbuf[24];
+        memcpy(vbuf, "VSH ssl=0 certs=0\n", 19);
+        vbuf[8] = (char)('0' + (se_config->ssl & 7));
+        vbuf[16] = (char)('0' + (se_config->certs & 7));
+        ark_ssl_klog(vbuf);
         if (se_config->umdregion){
             patch_vsh_region_check(mod);
         }

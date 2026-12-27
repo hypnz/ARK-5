@@ -22,7 +22,7 @@
 
 #include "ark_ssl.h"
 
-PSP_MODULE_INFO("ArkSSL", 0x0000, 1, 0);
+PSP_MODULE_INFO("ArkSSL", 0x0007, 1, 0);
 
 /* -nostartfiles PRX stubs required by BearSSL/newlib */
 void abort(void) { sceKernelExitDeleteThread(-1); for (;;) {} }

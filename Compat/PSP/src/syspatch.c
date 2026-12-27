@@ -248,17 +248,46 @@ void processSettings(){
     disableLEDs();
 }
 
+static void ark_ssl_klog(const char *msg)
+{
+    SceUID fd = sceIoOpen("ms0:/ark_ssl.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+    if (fd >= 0) {
+        sceIoWrite(fd, msg, strlen(msg));
+        sceIoClose(fd);
+    }
+}
+
 static int ark_ssl_loader_thread(SceSize args, void *argp)
 {
     (void)args;
     (void)argp;
     sceKernelDelayThread(50000); /* Let SceHttp_Library finish starting first */
     if (sceKernelFindModuleByName("ArkSSL") == NULL) {
-        SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
+        SceKernelLMOption opt;
+        memset(&opt, 0, sizeof(opt));
+        opt.size = sizeof(opt);
+        opt.mpidtext = 2;
+        opt.mpiddata = 2;
+        opt.position = 0;
+        opt.access = 1;
+
+        SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, &opt);
+        if (ssl_modid < 0) {
+            ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
+        }
+        int start_res = -1;
         if (ssl_modid >= 0) {
             int mstat = 0;
-            sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL);
+            start_res = sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL);
         }
+        static const char hex[] = "0123456789ABCDEF";
+        char buf[64];
+        memcpy(buf, "loader: l=0x00000000 s=0x00000000\n", 35);
+        for (int i = 0; i < 8; i++) {
+            buf[12 + i] = hex[((unsigned)ssl_modid >> (28 - i * 4)) & 0xF];
+            buf[25 + i] = hex[((unsigned)start_res >> (28 - i * 4)) & 0xF];
+        }
+        ark_ssl_klog(buf);
     }
     return sceKernelExitDeleteThread(0);
 }

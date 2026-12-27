@@ -355,8 +355,15 @@ static int alloc_vconn(int templateid, const char *host, u16 port)
     return -1;
 }
 
+static void ark_ssl_log_line(const char *host, const char *stage, int val);
+static int g_conn_log_count = 0;
+
 static int hook_CreateConnection(int templateid, char *host, char *scheme, unsigned short port, int unknown)
 {
+    if (g_conn_log_count < 5) {
+        g_conn_log_count++;
+        ark_ssl_log_line(host ? host : "null", "cc_port", (int)port);
+    }
     int is_https = (port == 443) || (scheme && ci_strncmp(scheme, "https", 5) == 0);
     if (is_https && host && host[0]) {
         int id = alloc_vconn(templateid, host, port ? port : 443);
@@ -367,6 +374,10 @@ static int hook_CreateConnection(int templateid, char *host, char *scheme, unsig
 
 static int hook_CreateConnectionWithURL(int templateid, const char *url, int unknown)
 {
+    if (g_conn_log_count < 5) {
+        g_conn_log_count++;
+        ark_ssl_log_line(url ? url : "null", "cc_url", 1);
+    }
     char host[MAX_HOST_LEN];
     u16 port = 443;
     if (parse_https_url(url, host, sizeof(host), &port, NULL, 0)) {
@@ -1019,5 +1030,6 @@ int arkSslHookHttp(void)
         sctrlFlushCache();
         g_http_hooked = hooked;
     }
+    ark_ssl_log_line("ArkSSL", "hooked", hooked);
     return hooked;
 }

@@ -423,15 +423,14 @@ int ARKPSPOnModuleStart(SceModule * mod){
         ark_ssl_klog(dbg);
     }
 
-    if (strcmp(mod->modname, "SceHttp_Library") == 0 ||
-        strcmp(mod->modname, "sceHTTP_Library") == 0 ||
-        strcmp(mod->modname, "sceHttp_Library") == 0) {
-        SceModule *ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSsl_Module");
-        if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("SceSsl_Module");
-        if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
+    if ((strcmp(mod->modname, "SceHttp_Library") == 0 ||
+         strcmp(mod->modname, "sceHTTP_Library") == 0 ||
+         strcmp(mod->modname, "sceHttp_Library") == 0) &&
+        sceKernelInitKeyConfig() == PSP_INIT_KEYCONFIG_VSH) {
         if (se_config->ssl || se_config->certs) {
             /* Load BearSSL TLS 1.2 user-mode PRX asynchronously on a 1-shot thread
-             * so we never recurse into sceModuleManager during SceHttp_Library start.
+             * in VSH (PSP Internet Browser) only — avoids interfering with games/homebrews
+             * like PKGi-Enhanced that bundle their own libcurl/TLS stack.
              * Must clear k1 because ARKPSPOnModuleStart inherits user k1 from browser! */
             u32 k1 = pspSdkSetK1(0);
             if (sceKernelFindModuleByName("ArkSSL") == NULL) {
@@ -447,11 +446,6 @@ int ARKPSPOnModuleStart(SceModule * mod){
                 }
             }
             pspSdkSetK1(k1);
-        }
-        if (se_config->certs) {
-            /* Root CA certificate update: redirect flash0 cert reads
-             * to updated certs on memory stick */
-            patchCertUpdate(ssl_mod, mod, se_config->certs);
         }
         goto flush;
     }

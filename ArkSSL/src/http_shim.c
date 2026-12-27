@@ -603,6 +603,10 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
         return -2;
     }
 
+    u32 tv[2] = { 10, 0 }; /* 10s recv/send timeout so browser never hangs */
+    sceNetInetSetsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, tv, sizeof(tv));
+    sceNetInetSetsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, tv, sizeof(tv));
+
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
     sin.sin_len = sizeof(sin);
@@ -627,6 +631,8 @@ static int do_https_send(int reqid, void *data, unsigned int datasize)
             ark_ssl_log_line(c->host, "sock2_err", sock);
             return -4;
         }
+        sceNetInetSetsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, tv, sizeof(tv));
+        sceNetInetSetsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, tv, sizeof(tv));
         if (sceNetInetConnect(sock, (struct sockaddr *)&sin, sizeof(sin)) < 0) {
             ark_ssl_log_line(c->host, "tcp2_err", -5);
             sceNetInetClose(sock);
@@ -795,6 +801,13 @@ static int hook_ReadData(int reqid, void *data, unsigned int datasize)
         if (!data || datasize == 0) return 0;
 
         if (!r->chunked) {
+            if (r->has_content_length) {
+                if (r->body_read >= r->content_length)
+                    return 0;
+                u64 rem = r->content_length - r->body_read;
+                if ((u64)datasize > rem)
+                    datasize = (unsigned int)rem;
+            }
             int n = req_raw_read(r, data, (int)datasize);
             if (n > 0) r->body_read += (u64)n;
             return (n < 0) ? 0 : n;

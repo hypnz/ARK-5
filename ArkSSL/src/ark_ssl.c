@@ -527,7 +527,8 @@ int arkSslClose(int handle)
         return -1;
 
     ArkSslSession *s = g_sessions[handle];
-    br_sslio_close(&s->ioc);
+    /* Do not call br_sslio_close(): waiting for peer close_notify can block
+     * indefinitely on the PSP browser thread. Caller closes TCP socket right after. */
     free(s);
     g_sessions[handle] = NULL;
     return 0;

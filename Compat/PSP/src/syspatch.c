@@ -415,13 +415,16 @@ int ARKPSPOnModuleStart(SceModule * mod){
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
         if (se_config->ssl) {
             /* Load BearSSL TLS 1.2 user-mode PRX asynchronously on a 1-shot thread
-             * so we never recurse into sceModuleManager during SceHttp_Library start. */
+             * so we never recurse into sceModuleManager during SceHttp_Library start.
+             * Must clear k1 because ARKPSPOnModuleStart inherits user k1 from browser! */
+            u32 k1 = pspSdkSetK1(0);
             if (sceKernelFindModuleByName("ArkSSL") == NULL) {
                 SceUID thid = sceKernelCreateThread("ArkSslLoader", ark_ssl_loader_thread, 0x20, 0x4000, 0, NULL);
                 if (thid >= 0) {
                     sceKernelStartThread(thid, 0, NULL);
                 }
             }
+            pspSdkSetK1(k1);
         }
         if (se_config->certs) {
             /* Root CA certificate update: redirect flash0 cert reads

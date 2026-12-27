@@ -44,26 +44,11 @@ target_sources(arkssl PRIVATE
 
 target_compile_options(arkssl PRIVATE
    ${COMPILE_OPS}
-   -ffunction-sections
-   -fdata-sections
 )
 
 target_include_directories(arkssl PRIVATE
    include
    "${BEARSSL_SOURCE_DIR}/inc"
-)
-
-target_link_options(arkssl PRIVATE
-   -Wl,--gc-sections
-   -Wl,--undefined=module_info
-   -Wl,--undefined=arkSslInit
-   -Wl,--undefined=arkSslEnd
-   -Wl,--undefined=arkSslConnect
-   -Wl,--undefined=arkSslRead
-   -Wl,--undefined=arkSslWrite
-   -Wl,--undefined=arkSslClose
-   -Wl,--undefined=arkSslGetLastError
-   -Wl,--undefined=arkSslHookHttp
 )
 
 target_link_libraries(arkssl PRIVATE

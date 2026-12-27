@@ -248,6 +248,21 @@ void processSettings(){
     disableLEDs();
 }
 
+static int ark_ssl_loader_thread(SceSize args, void *argp)
+{
+    (void)args;
+    (void)argp;
+    sceKernelDelayThread(50000); /* Let SceHttp_Library finish starting first */
+    if (sceKernelFindModuleByName("ArkSSL") == NULL) {
+        SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
+        if (ssl_modid >= 0) {
+            int mstat = 0;
+            sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL);
+        }
+    }
+    return sceKernelExitDeleteThread(0);
+}
+
 int ARKPSPOnModuleStart(SceModule * mod){
 
     if (strcmp(mod->modname, "CWCHEATPRX") == 0) {
@@ -364,22 +379,13 @@ int ARKPSPOnModuleStart(SceModule * mod){
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("SceSsl_Module");
         if (!ssl_mod) ssl_mod = (SceModule *)sceKernelFindModuleByName("sceSSL_Library");
         if (se_config->ssl) {
-            /* Load BearSSL TLS 1.2 user-mode PRX on demand (zero boot/P1 overhead) */
-            int bearssl_active = (sceKernelFindModuleByName("ArkSSL") != NULL);
-            if (!bearssl_active) {
-                SceUID ssl_modid = sceKernelLoadModule("flash0:/kd/ark_ssl.prx", 0, NULL);
-                if (ssl_modid >= 0) {
-                    int mstat = 0;
-                    if (sceKernelStartModule(ssl_modid, 0, NULL, &mstat, NULL) >= 0) {
-                        bearssl_active = 1;
-                    }
+            /* Load BearSSL TLS 1.2 user-mode PRX asynchronously on a 1-shot thread
+             * so we never recurse into sceModuleManager during SceHttp_Library start. */
+            if (sceKernelFindModuleByName("ArkSSL") == NULL) {
+                SceUID thid = sceKernelCreateThread("ArkSslLoader", ark_ssl_loader_thread, 0x20, 0x1000, 0, NULL);
+                if (thid >= 0) {
+                    sceKernelStartThread(thid, 0, NULL);
                 }
-            }
-
-            /* Only fall back to legacy binary patching + SNI if BearSSL PRX did not load */
-            if (!bearssl_active) {
-                patchSceNetSsl(ssl_mod, mod, se_config->ssl);
-                patchSslSni(ssl_mod, mod);
             }
         }
         if (se_config->certs) {

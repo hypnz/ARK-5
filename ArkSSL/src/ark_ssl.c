@@ -168,19 +168,31 @@ static int add_der_anchor(const unsigned char *der, size_t der_len)
     if (g_num_anchors >= ARK_SSL_MAX_ANCHORS)
         return -1;
 
-    unsigned char dn_tmp[512];
-    DnAccum acc = { dn_tmp, 0, sizeof(dn_tmp), 0 };
+    unsigned char *dn_tmp = (unsigned char *)malloc(512);
+    br_x509_decoder_context *dc = (br_x509_decoder_context *)malloc(sizeof(br_x509_decoder_context));
+    if (!dn_tmp || !dc) {
+        free(dn_tmp);
+        free(dc);
+        return -4;
+    }
 
-    br_x509_decoder_context dc;
-    br_x509_decoder_init(&dc, dn_append_cb, &acc);
-    br_x509_decoder_push(&dc, der, der_len);
+    DnAccum acc = { dn_tmp, 0, 512, 0 };
 
-    if (br_x509_decoder_last_error(&dc) != 0 || acc.overflow || acc.len == 0)
+    br_x509_decoder_init(dc, dn_append_cb, &acc);
+    br_x509_decoder_push(dc, der, der_len);
+
+    if (br_x509_decoder_last_error(dc) != 0 || acc.overflow || acc.len == 0) {
+        free(dn_tmp);
+        free(dc);
         return -2;
+    }
 
-    const br_x509_pkey *pk = br_x509_decoder_get_pkey(&dc);
-    if (pk == NULL)
+    const br_x509_pkey *pk = br_x509_decoder_get_pkey(dc);
+    if (pk == NULL) {
+        free(dn_tmp);
+        free(dc);
         return -3;
+    }
 
     int idx = g_num_anchors;
     br_x509_trust_anchor *ta = &g_anchors[idx];
@@ -189,14 +201,18 @@ static int add_der_anchor(const unsigned char *der, size_t der_len)
     memset(am, 0, sizeof(*am));
 
     am->dn_buf = (unsigned char *)malloc(acc.len);
-    if (!am->dn_buf)
+    if (!am->dn_buf) {
+        free(dn_tmp);
+        free(dc);
         return -4;
+    }
     memcpy(am->dn_buf, dn_tmp, acc.len);
     am->dn_len = acc.len;
+    free(dn_tmp);
 
     ta->dn.data = am->dn_buf;
     ta->dn.len = am->dn_len;
-    ta->flags = br_x509_decoder_isCA(&dc) ? BR_X509_TA_CA : 0;
+    ta->flags = br_x509_decoder_isCA(dc) ? BR_X509_TA_CA : 0;
     ta->pkey.key_type = pk->key_type;
 
     if (pk->key_type == BR_KEYTYPE_RSA) {
@@ -204,6 +220,7 @@ static int add_der_anchor(const unsigned char *der, size_t der_len)
         am->key_buf2 = (unsigned char *)malloc(pk->key.rsa.elen);
         if (!am->key_buf1 || !am->key_buf2) {
             free(am->dn_buf); free(am->key_buf1); free(am->key_buf2);
+            free(dc);
             return -4;
         }
         memcpy(am->key_buf1, pk->key.rsa.n, pk->key.rsa.nlen);
@@ -216,6 +233,7 @@ static int add_der_anchor(const unsigned char *der, size_t der_len)
         am->key_buf1 = (unsigned char *)malloc(pk->key.ec.qlen);
         if (!am->key_buf1) {
             free(am->dn_buf);
+            free(dc);
             return -4;
         }
         memcpy(am->key_buf1, pk->key.ec.q, pk->key.ec.qlen);
@@ -224,9 +242,11 @@ static int add_der_anchor(const unsigned char *der, size_t der_len)
         ta->pkey.key.ec.qlen = pk->key.ec.qlen;
     } else {
         free(am->dn_buf);
+        free(dc);
         return -5;
     }
 
+    free(dc);
     g_num_anchors++;
     return 0;
 }
@@ -250,16 +270,18 @@ static int load_anchors_from_dir(const char *dir_path)
         return 0;
 
     unsigned char *cert_buf = (unsigned char *)malloc(ARK_SSL_MAX_CERT_SIZE);
-    if (!cert_buf) {
+    SceIoDirent *dent = (SceIoDirent *)malloc(sizeof(SceIoDirent));
+    if (!cert_buf || !dent) {
+        free(cert_buf);
+        free(dent);
         sceIoDclose(dfd);
         return -1;
     }
 
-    SceIoDirent dent;
-    memset(&dent, 0, sizeof(dent));
+    memset(dent, 0, sizeof(SceIoDirent));
 
-    while (sceIoDread(dfd, &dent) > 0 && g_num_anchors < ARK_SSL_MAX_ANCHORS) {
-        const char *name = dent.d_name;
+    while (sceIoDread(dfd, dent) > 0 && g_num_anchors < ARK_SSL_MAX_ANCHORS) {
+        const char *name = dent->d_name;
         size_t nlen = strlen(name);
         if (nlen < 5)
             continue;
@@ -287,9 +309,10 @@ static int load_anchors_from_dir(const char *dir_path)
         if (rd > 32) {
             add_der_anchor(cert_buf, (size_t)rd);
         }
-        memset(&dent, 0, sizeof(dent));
+        memset(dent, 0, sizeof(SceIoDirent));
     }
 
+    free(dent);
     free(cert_buf);
     sceIoDclose(dfd);
     return g_num_anchors;
@@ -305,12 +328,14 @@ static void seed_bearssl_entropy(br_ssl_engine_context *eng)
     u64 tick = 0;
     sceRtcGetCurrentTick(&tick);
     SceInt64 usec = sceKernelGetSystemTimeWide();
-
-    SceKernelUtilsMt19937Context mt;
-    sceKernelUtilsMt19937Init(&mt, (u32)(tick ^ (tick >> 32) ^ usec ^ (u32)(uintptr_t)eng));
+    u32 x = (u32)(tick ^ (tick >> 32) ^ (u64)usec ^ (u32)(uintptr_t)eng);
+    if (x == 0) x = 0xA5A55A5A;
 
     for (int i = 0; i < 8; i++) {
-        seed[i] = sceKernelUtilsMt19937UInt(&mt) ^ (u32)sceKernelGetSystemTimeLow();
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        seed[i] = x ^ (u32)sceKernelGetSystemTimeLow();
     }
     br_ssl_engine_inject_entropy(eng, seed, sizeof(seed));
 }
@@ -523,7 +548,6 @@ int module_start(SceSize args, void *argp)
 {
     (void)args;
     (void)argp;
-    arkSslInit(NULL);
     arkSslHookHttp();
     return 0;
 }

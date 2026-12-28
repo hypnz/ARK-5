@@ -18,6 +18,7 @@
 #include <pspiofilemgr.h>
 #include <pspiofilemgr_kernel.h>
 #include "exfat.h"
+#include "ark_log.h"
 #include "systemctrl.h"
 #include "systemctrl_se.h"
 
@@ -415,8 +416,10 @@ static int exfat_IoMount(PspIoDrvFileArg *arg)
         ret = exfatMount(&g_exfat_volume, blk_drv);
         if (ret == 0) {
             g_exfat_active = 1;
+            sctrlArkLog("EXFAT", "mounted exFAT volume");
             return 0; /* Success — skip original mount */
         }
+        sctrlArkLogHex("EXFAT", "mount_fail", (u32)ret);
         /* Fall through to original on failure */
     }
 
@@ -436,6 +439,7 @@ static int exfat_IoUmount(PspIoDrvFileArg *arg)
         }
         exfatUnmount(&g_exfat_volume);
         g_exfat_active = 0;
+        sctrlArkLog("EXFAT", "unmounted exFAT volume");
         return 0;
     }
 

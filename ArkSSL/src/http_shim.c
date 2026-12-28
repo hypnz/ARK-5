@@ -491,8 +491,13 @@ static int hook_AddExtraHeader(int id, char *name, char *value, int mode)
 
 static void ark_ssl_log_line(const char *host, const char *stage, int val)
 {
-    char line[160];
+    char line[192];
     int len = 0;
+    char ms_buf[24];
+    format_u64_dec((u64)(sceKernelGetSystemTimeLow() / 1000), ms_buf);
+    buf_append_str(line, &len, sizeof(line), "[");
+    buf_append_str(line, &len, sizeof(line), ms_buf);
+    buf_append_str(line, &len, sizeof(line), "] [ArkSSL] ");
     buf_append_str(line, &len, sizeof(line), host ? host : "?");
     buf_append_str(line, &len, sizeof(line), " ");
     buf_append_str(line, &len, sizeof(line), stage);
@@ -509,7 +514,7 @@ static void ark_ssl_log_line(const char *host, const char *stage, int val)
     }
     buf_append_str(line, &len, sizeof(line), "\n");
 
-    SceUID fd = sceIoOpen("ms0:/ark_ssl.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+    SceUID fd = sceIoOpen("ms0:/ark5.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
     if (fd >= 0) {
         sceIoWrite(fd, line, len);
         sceIoClose(fd);

@@ -2,6 +2,7 @@ add_prx_module(systemctrl exports.exp)
 
 target_sources(systemctrl PRIVATE 
    main.c
+	src/ark_log.c
 	src/configparser.c
 	src/controller.c
 	src/clockmgr.c

@@ -250,13 +250,21 @@ void processSettings(){
 
 static void ark_ssl_klog(const char *msg)
 {
-    u32 k1 = pspSdkSetK1(0);
-    SceUID fd = sceIoOpen("ms0:/ark_ssl.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
-    if (fd >= 0) {
-        sceIoWrite(fd, msg, strlen(msg));
-        sceIoClose(fd);
+    static void (*log_fn)(const char *, const char *) = NULL;
+    if (!log_fn) {
+        log_fn = (void (*)(const char *, const char *))sctrlHENFindFunction("SystemControl", "ArkCtrl", 0xA1B2C301);
     }
-    pspSdkSetK1(k1);
+    if (log_fn) {
+        /* Strip trailing newline if present since sctrlArkLog appends one */
+        char clean[96];
+        int i = 0;
+        while (msg[i] && msg[i] != '\n' && i < (int)sizeof(clean) - 1) {
+            clean[i] = msg[i];
+            i++;
+        }
+        clean[i] = '\0';
+        log_fn("PSPCOMPAT", clean);
+    }
 }
 
 static int ark_ssl_loader_thread(SceSize args, void *argp)

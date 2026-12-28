@@ -660,31 +660,28 @@ static int resolve_path(ExfatVolume *vol, const char *path,
  */
 int exfatDetectVolume(const char *drv_name)
 {
-    PspIoDrv *drv = sctrlHENFindDriver(drv_name);
-    if (!drv || !drv->funcs || !drv->funcs->IoRead || !drv->funcs->IoLseek)
+    if (!drv_name || !drv_name[0])
         return 0;
 
-    /* Temporarily set up block access */
-    PspIoDrvFileArg tmp_arg;
-    PspIoDrvArg tmp_drv_arg;
-    memset(&tmp_arg, 0, sizeof(tmp_arg));
-    memset(&tmp_drv_arg, 0, sizeof(tmp_drv_arg));
-    tmp_drv_arg.drv = drv;
-    tmp_arg.drv = &tmp_drv_arg;
+    char devpath[32];
+    size_t n = strlen(drv_name);
+    if (n + 2 >= sizeof(devpath))
+        return 0;
+    memcpy(devpath, drv_name, n);
+    devpath[n] = ':';
+    devpath[n + 1] = '\0';
 
-    if (drv->funcs->IoOpen) {
-        int ret = drv->funcs->IoOpen(&tmp_arg, "", PSP_O_RDONLY, 0);
-        if (ret < 0) return 0;
+    /* 64-byte aligned buffer required for Memory Stick DMA */
+    u8 sector[EXFAT_SECTOR_SIZE] __attribute__((aligned(64)));
+    u32 k1 = pspSdkSetK1(0);
+    SceUID fd = sceIoOpen(devpath, PSP_O_RDONLY, 0);
+    if (fd < 0) {
+        pspSdkSetK1(k1);
+        return 0;
     }
-
-    /* Seek to start */
-    drv->funcs->IoLseek(&tmp_arg, 0, PSP_SEEK_SET);
-
-    /* Read first sector */
-    u8 sector[EXFAT_SECTOR_SIZE];
-    int ret = drv->funcs->IoRead(&tmp_arg, (char *)sector, EXFAT_SECTOR_SIZE);
-
-    if (drv->funcs->IoClose) drv->funcs->IoClose(&tmp_arg);
+    int ret = sceIoRead(fd, sector, EXFAT_SECTOR_SIZE);
+    sceIoClose(fd);
+    pspSdkSetK1(k1);
 
     if (ret != EXFAT_SECTOR_SIZE) return 0;
 

@@ -256,6 +256,12 @@ static int msstorReadCache(PspIoDrvFileArg * arg, char * data, int len)
                 // Forward seek to expected position
                 msstorLseek(arg, pos + result, PSP_SEEK_SET);
             }
+            else if (len < g_entrySize)
+            {
+                // Read-ahead may have crossed partition end; retry exact length
+                msstorLseek(arg, pos, PSP_SEEK_SET);
+                result = msstorRead(arg, data, len);
+            }
         }
         // Too big to fit in one cache entry...
         else
@@ -276,9 +282,6 @@ static int msstorWriteCache(PspIoDrvFileArg * arg, const char * data, int len)
     disableAllCaches();
     int res = msstorWrite(arg, data, len);
     cacheUnlock();
-    if (res < 0) {
-        sctrlArkLogHex("MSCACHE", "write_err", (u32)res);
-    }
     return res;
 }
 

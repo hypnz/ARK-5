@@ -89,14 +89,6 @@ static void flush_ms_cache_for_usb(void)
         disable_fn();
 }
 
-static void usb_ark_log(const char *msg)
-{
-    void (*log_fn)(const char *, const char *) =
-        (void (*)(const char *, const char *))sctrlHENFindFunction("SystemControl", "ArkCtrl", 0xA1B2C301);
-    if (log_fn)
-        log_fn("USB", msg);
-}
-
 static int _sceUsbStart(const char *driverName, int size, void *args)
 {
     int ret;
@@ -143,7 +135,6 @@ static int _sceUsbStop(const char *driverName, int size, void *args)
         		stop_unload_usbdevice();
         	}
         }
-        usb_ark_log("USBStor stopped, MS cache flushed");
     }
 
     pspSdkSetK1(k1);

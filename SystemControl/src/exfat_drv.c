@@ -398,35 +398,38 @@ static int exfat_IoChdir(PspIoDrvFileArg *arg, const char *dir)
  */
 static int exfat_IoMount(PspIoDrvFileArg *arg)
 {
-    /* Always call the original mount first */
-    int ret = 0;
+    int ret = -1;
 
-    /* Try to detect exFAT BEFORE the original mount.
-     * The original fatms mount will fail on exFAT anyway,
-     * so we detect and handle it ourselves. */
+    /* Try Sony's native FAT32 mount FIRST.
+     * On FAT32 cards this succeeds immediately without ever touching raw
+     * msstor0p: during USB remount. Only probe exFAT if FAT32 mount fails. */
+    if (orig_IoMount) {
+        ret = orig_IoMount(arg);
+        if (ret >= 0) {
+            if (g_exfat_active) {
+                exfatUnmount(&g_exfat_volume);
+                g_exfat_active = 0;
+            }
+            return ret;
+        }
+    }
+
+    /* Native FAT32 mount failed — check if the volume is exFAT */
     const char *blk_drv = get_block_drv_name();
-
     if (exfatDetectVolume(blk_drv)) {
-        /* If already mounted, unmount first to avoid resource leak */
         if (g_exfat_active) {
             exfatUnmount(&g_exfat_volume);
             g_exfat_active = 0;
         }
-        /* exFAT volume detected — mount it ourselves */
-        ret = exfatMount(&g_exfat_volume, blk_drv);
-        if (ret == 0) {
+        int exret = exfatMount(&g_exfat_volume, blk_drv);
+        if (exret == 0) {
             g_exfat_active = 1;
             sctrlArkLog("EXFAT", "mounted exFAT volume");
-            return 0; /* Success — skip original mount */
+            return 0;
         }
-        sctrlArkLogHex("EXFAT", "mount_fail", (u32)ret);
-        /* Fall through to original on failure */
+        sctrlArkLogHex("EXFAT", "mount_fail", (u32)exret);
     }
 
-    /* Not exFAT or exFAT mount failed — use original fatms */
-    if (orig_IoMount) {
-        ret = orig_IoMount(arg);
-    }
     return ret;
 }
 
